@@ -47,7 +47,7 @@ Rules:
                                         |
                        Orange Pi Zero 3W, 40-pin header
    pan  servo orange --[330R]-- pin 7   PB4  PWM0_0   --pan 0
-   tilt servo orange --[330R]-- pin 32  PD1  PWM0_1   --tilt 1   (verify, see below)
+   tilt servo orange --[330R]-- pin 32  PD1  PWM0_1   --tilt 1
    supply -  ------------------ pin 6   GND  (or 9, 14, 20, 25, 30, 34, 39)
 ```
 
@@ -55,37 +55,36 @@ Rules:
 - The Orange Pi's signal is 3.3 V, and digital servos normally accept that. If a servo does not
   react reliably, add a level shifter (e.g. a 74AHCT125 powered from 5 V).
 
-### Check the pinout before wiring
+### PWM pins on the header
 
-The Zero 3W (Allwinner A733) is new, and I could not check the PWM table in the
-official manual. Two community sources agree that **pin 7 = PWM0_0**. For the other
-pins they disagree. One lists:
+Pins 7 and 32 were checked on the board with `gpio readall` and the device tree, and both
+channels enable without errors. All PWM pins are on `pwmchip0` (controller `2527000.pwm`).
+Channel N is PWM0_N and is switched on by the overlay `pwmN`:
 
-| Pin | GPIO | PWM |
-|---|---|---|
-| 7 | PB4 | PWM0_0 |
-| 32 | PD1 | PWM0_1 |
-| 33 | PD3 | PWM0_3 |
-| 35 | PB6 | PWM0_8 |
-| 36 | PD2 | PWM0_2 |
-| 37 | PD4 | PWM0_4 |
-| 40 | PB7 | PWM0_9 |
-
-The other says PD1–PD7 are not on the header. Check the 40-pin table in the official
-*Orange Pi Zero 3W user manual* before wiring the tilt servo. If you use another
-PWM0_N pin, start the script with `--tilt N`.
+| Pin | GPIO | PWM | Overlay | Script option |
+|---|---|---|---|---|
+| **7** | PB4 | PWM0_0 | `pwm0` | `--pan 0` (default) |
+| **32** | PD1 | PWM0_1 | `pwm1` | `--tilt 1` (default) |
+| 33 | PD3 | PWM0_3 | `pwm3` | `3` |
+| 35 | PB6 | PWM0_8 | `pwm8` | `8` |
+| 36 | PD2 | PWM0_2 | `pwm2` | `2` |
+| 37 | PD4 | PWM0_4 | `pwm4` | `4` |
+| 40 | PB7 | PWM0_9 | `pwm9` | `9` |
 
 ## Enable hardware PWM
 
-1. `.venv/bin/python src/servo_control.py --list` shows all PWM controllers. If there is a
-   `pwmchip` with 10 channels, PWM is already enabled. Community reports mention
-   pwmchip0/10/20 with 10 channels each, and PWM0 is most likely `--chip 0`.
-2. If no pwmchip is listed, look for a PWM overlay:
-   `ls /boot/dtb*/allwinner/overlay/ | grep -i pwm`
-   Add its name without the `sun60i-a733-` prefix and the `.dtbo` suffix to the
-   `overlays=` line in `/boot/orangepiEnv.txt` (names are separated by spaces). Then reboot.
-   `sudo orangepi-config` → *System → Hardware* can do the same.
-3. Run `--list` again.
+`pwmchip0` always shows up in `--list`, but a channel only works once its overlay is
+loaded. Without it, writes fail with "Invalid argument" / "I/O error". To enable the
+two default channels:
+
+1. Back up the file (`sudo cp /boot/orangepiEnv.txt /boot/orangepiEnv.txt.bak`), then
+   add this line to `/boot/orangepiEnv.txt` (if there is already an `overlays=` line,
+   append the names to it, separated by spaces):
+   ```
+   overlays=pwm0 pwm1
+   ```
+2. Reboot.
+3. Check: while the servo script runs, `gpio readall` shows pin 7 as `ALT2` and pin 32 as `ALT7`.
 
 ## Run
 
@@ -121,6 +120,5 @@ Then start the script:
 
 - Servo specs: [modster.at](https://modster.at/komponenten-zubehoer/servos/2265/servo-mex-645mg-bb-hv-digital-modster),
   [abx-rc.at](https://www.abx-rc.at/modster-servo-mex-645mg-bb-hv-digital-modster)
-- Zero 3W pin table: [playwithcircuit.com](https://playwithcircuit.com/getting-started-with-orange-pi-zero-3w/)
-- Pin 7 = PWM0_0, overlay location: [nickyg666/orangepi-zero3w-ili9486-display](https://github.com/nickyg666/orangepi-zero3w-ili9486-display)
-- pwmchip0/10/20: [zhanzr/orangepi-zero3w-prj](https://github.com/zhanzr/orangepi-zero3w-prj)
+- Zero 3W pin table: [playwithcircuit.com](https://playwithcircuit.com/getting-started-with-orange-pi-zero-3w/),
+  confirmed on the board with `gpio readall` and the device tree (`sun60i-a733-orangepi-zero3w.dtb`)

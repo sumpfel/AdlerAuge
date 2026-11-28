@@ -57,36 +57,62 @@ class SysfsPwmOutput:
 
         self.label = f"pwmchip{chip}/pwm{channel}"
         self._enabled = False
-        self._pwm = PWM(chip, channel)
+        with self._step("export"):
+            self._pwm = PWM(chip, channel)
         try:
-            self._pwm.disable()
-            with contextlib.suppress(OSError):  # not every driver lets you set polarity
-                self._pwm.polarity = "normal"
+            with self._step("disable"):
+                self._pwm.disable()
             period_ns = round(1e9 / freq_hz)
-            # The kernel rejects duty > period, so shrink a leftover duty first.
-            if self._pwm.duty_cycle_ns > period_ns:
-                self._pwm.duty_cycle_ns = 0
-            self._pwm.period_ns = period_ns
+            with self._step("set period"):
+                # The kernel rejects duty > period, so shrink a leftover duty first.
+                if self._pwm.duty_cycle_ns > period_ns:
+                    self._pwm.duty_cycle_ns = 0
+                self._pwm.period_ns = period_ns
+            self._make_polarity_normal()
         except BaseException:
             self._pwm.close()
             raise
 
+    def _make_polarity_normal(self) -> None:
+        # The Orange Pi Zero 3W driver starts channels as "inversed": that would turn a
+        # 1.5 ms pulse into 18.5 ms, so refuse to run rather than drive the servo wrongly.
+        try:
+            polarity = self._pwm.polarity
+        except OSError:
+            return  # driver without polarity support: always normal
+        if polarity != "normal":
+            with self._step("set polarity to normal"):
+                self._pwm.polarity = "normal"
+
+    @contextlib.contextmanager
+    def _step(self, what: str):
+        """Add the channel and the failed step to sysfs errors."""
+        try:
+            yield
+        except OSError as exc:
+            raise OSError(exc.errno, f"{self.label}: {what} failed ({exc.strerror or exc})") from exc
+
     def set_pulse(self, pulse_us: float) -> None:
-        self._pwm.duty_cycle_ns = round(pulse_us * 1000)
+        with self._step("set duty cycle"):
+            self._pwm.duty_cycle_ns = round(pulse_us * 1000)
         if not self._enabled:
-            self._pwm.enable()
+            with self._step("enable"):
+                self._pwm.enable()
             self._enabled = True
 
     def release(self) -> None:
+        # A constant low signal (duty 0) releases the servo just like a disabled output.
+        # The channel stays enabled on purpose: the Zero 3W driver disables it again on
+        # unexport and logs an "unbalanced disables" kernel warning if it already was.
         if self._enabled:
-            self._pwm.disable()
-            self._enabled = False
+            with self._step("set duty cycle"):
+                self._pwm.duty_cycle_ns = 0
 
     def close(self) -> None:
         try:
             self.release()
         finally:
-            self._pwm.close()  # also unexports the channel
+            self._pwm.close()  # unexports the channel, the driver switches it off
 
 
 class Pca9685:
@@ -370,9 +396,11 @@ def explain_open_error(args: argparse.Namespace, exc: BaseException) -> str:
         if isinstance(exc, LookupError):
             return (f"{exc}\n  -> hardware PWM is not enabled or has another chip number."
                     "\n     Run with --list and see doc/servo-wiring.md")
-        if code in (errno.EINVAL, errno.ENODEV):
-            return (f"{exc}\n  -> pwmchip{args.chip} has no channel {args.pan} or {args.tilt}"
-                    " (run with --list)")
+        if code in (errno.EINVAL, errno.EIO, errno.ENODEV):
+            return (f"{exc}\n  -> the PWM driver rejected the channel. On the Orange Pi Zero 3W each"
+                    " channel needs its overlay:"
+                    f"\n     add 'overlays=pwm{args.pan} pwm{args.tilt}' to /boot/orangepiEnv.txt"
+                    " and reboot (see doc/servo-wiring.md)")
         if code == errno.EBUSY:
             return f"{exc}\n  -> the channel is already used by another driver or overlay"
     if args.backend == "pca9685":
@@ -414,6 +442,9 @@ def main(argv: list[str] | None = None) -> int:
             curses.wrapper(run_ui, servos, title, args.step)
         except KeyboardInterrupt:  # Ctrl+C
             pass
+        except OSError as exc:
+            print(f"error: {explain_open_error(args, exc)}", file=sys.stderr)
+            return 1
     print("Servos released.")
     return 0
 
