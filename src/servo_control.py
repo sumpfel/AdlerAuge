@@ -11,15 +11,14 @@ Runs in any terminal, also over SSH. Keys:
     Q or Esc               quit (servos are released)
 
 Backends (--backend):
-    sysfs     hardware PWM of the Orange Pi via /sys/class/pwm (default)
-    pca9685   PCA9685 16-channel servo board on I2C
+    pca9685   PCA9685 servo board on I2C, e.g. the Adafruit 16-channel servo HAT (default)
+    sysfs     hardware PWM pins of the Orange Pi via /sys/class/pwm
     dummy     no hardware, to try the controls on a PC
 
 Examples:
-    .venv/bin/python src/servo_control.py --list           # show PWM chips and I2C buses
-    sudo .venv/bin/python src/servo_control.py             # pwmchip0, channels 0 (pan) and 1 (tilt)
-    sudo .venv/bin/python src/servo_control.py --chip 0 --pan 0 --tilt 3
-    sudo .venv/bin/python src/servo_control.py --backend pca9685 --i2c-bus 0
+    .venv/bin/python src/servo_control.py                  # HAT on /dev/i2c-0, channels 0 (pan) and 1 (tilt)
+    .venv/bin/python src/servo_control.py --list           # show I2C buses and PWM chips
+    sudo .venv/bin/python src/servo_control.py --backend sysfs   # PWM pins 7 + 32 instead of the HAT
     .venv/bin/python src/servo_control.py --backend dummy
 
 Wiring and power supply: see doc/servo-wiring.md
@@ -353,7 +352,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
     p.add_argument("--list", action="store_true", help="list PWM chips and I2C buses, then exit")
-    p.add_argument("--backend", choices=("sysfs", "pca9685", "dummy"), default="sysfs",
+    p.add_argument("--backend", choices=("pca9685", "sysfs", "dummy"), default="pca9685",
                    help="how the servo signal is generated")
     p.add_argument("--pan", type=int, default=0, metavar="CH", help="channel of the pan servo")
     p.add_argument("--tilt", type=int, default=1, metavar="CH", help="channel of the tilt servo")
@@ -391,6 +390,9 @@ def explain_open_error(args: argparse.Namespace, exc: BaseException) -> str:
     if isinstance(exc, ImportError):
         return f"{exc}\n  -> run ./setup.sh and start the script with .venv/bin/python"
     if code in (errno.EACCES, errno.EPERM):
+        if args.backend == "pca9685":
+            return (f"{exc}\n  -> permission denied: add yourself to the i2c group"
+                    " (sudo usermod -aG i2c $USER, then log in again) or use sudo")
         return f"{exc}\n  -> permission denied, start it with sudo: sudo .venv/bin/python {sys.argv[0]}"
     if args.backend == "sysfs":
         if isinstance(exc, LookupError):
@@ -405,10 +407,12 @@ def explain_open_error(args: argparse.Namespace, exc: BaseException) -> str:
             return f"{exc}\n  -> the channel is already used by another driver or overlay"
     if args.backend == "pca9685":
         if code == errno.ENOENT:
-            return f"{exc}\n  -> /dev/i2c-{args.i2c_bus} does not exist (I2C not enabled? run with --list)"
+            return (f"{exc}\n  -> /dev/i2c-{args.i2c_bus} does not exist: I2C is not enabled"
+                    " (overlay i2c0, see doc/servo-wiring.md) or try --list")
         if code in (errno.EREMOTEIO, errno.EIO, errno.ENXIO):
-            return (f"{exc}\n  -> no PCA9685 answered at {args.i2c_addr:#04x} on bus {args.i2c_bus}"
-                    f"\n     check the wiring, or scan the bus with: i2cdetect -y {args.i2c_bus}")
+            return (f"{exc}\n  -> no PCA9685 answered at {args.i2c_addr:#04x} on bus {args.i2c_bus}."
+                    f"\n     Is the HAT plugged in? Scan with: sudo i2cdetect -y {args.i2c_bus}"
+                    "\n     (servos on the Orange Pi's own PWM pins: use --backend sysfs)")
     return str(exc)
 
 

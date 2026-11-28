@@ -20,7 +20,8 @@ cd AdlerAuge
 Move the pan and tilt servos with the arrow keys (or WASD):
 
 ```
-sudo .venv/bin/python src/servo_control.py                    # on the Orange Pi
+.venv/bin/python src/servo_control.py                         # Orange Pi + Adafruit servo HAT
+sudo .venv/bin/python src/servo_control.py --backend sysfs    # servos on the Pi's PWM pins 7/32
 .venv/bin/python src/servo_control.py --backend dummy         # anywhere, no hardware
 .venv/bin/python src/servo_control.py --help                  # all options
 ```
