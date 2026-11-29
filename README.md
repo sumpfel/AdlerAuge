@@ -18,11 +18,10 @@ cd AdlerAuge
 ## Hardware
 
 - Orange Pi Zero 3W
-- pan: 28BYJ-48 stepper motor (5 V) with its ULN2003 driver board
+- pan: 28BYJ-48 stepper motor (5 V) on a stepper driver board
 - tilt: Tower Pro SG90 micro servo
 
-The Orange Pi controls both directly: no motor controller board.
-Wiring, power supply and setup: [doc/wiring.md](doc/wiring.md)
+Wiring: [doc/wiring.md](doc/wiring.md)
 
 ## Manual control
 
