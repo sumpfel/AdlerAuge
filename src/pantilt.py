@@ -80,8 +80,11 @@ class SysfsPwmOutput:
         with self._step("export"):
             self._pwm = PWM(chip, channel)
         try:
+            # A fresh channel has period 0, and then the kernel rejects every write to
+            # "enable" (even 0). Only an already running channel needs disabling.
             with self._step("disable"):
-                self._pwm.disable()
+                if self._pwm.enabled:
+                    self._pwm.disable()
             period_ns = round(1e9 / freq_hz)
             with self._step("set period"):
                 # The kernel rejects duty > period, so shrink a leftover duty first.
