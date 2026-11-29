@@ -92,6 +92,6 @@ fi
 info "Done."
 cat <<EOF
     Activate the venv:   source $VENV_DIR/bin/activate
-    Servo test (Pi):     $VENV_DIR/bin/python src/servo_control.py
-    Servo test (no hw):  $VENV_DIR/bin/python src/servo_control.py --backend dummy
+    Pan/tilt (Pi):       sudo $VENV_DIR/bin/python src/manual_control.py
+    Pan/tilt (no hw):    $VENV_DIR/bin/python src/manual_control.py --dummy
 EOF

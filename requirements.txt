@@ -1,3 +1,2 @@
 # Python packages for AdlerAuge. Install/update with ./setup.sh
-python-periphery>=2.4,<3   # hardware PWM via /sys/class/pwm (servo signal)
-smbus2>=0.4,<1             # I2C, only needed for a PCA9685 servo board
+python-periphery>=2.4,<3   # GPIO (stepper) and hardware PWM (servo)
