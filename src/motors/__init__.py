@@ -1,6 +1,6 @@
 """The camera's motors: the stepper turns it (pan), the servo tilts it.
 
-Both get their outputs from pins.py (or DummyPin), so they also run without hardware.
+Both get their outputs from the pins package (or DummyPin), so they also run without hardware.
 """
 
 from .servo import Servo

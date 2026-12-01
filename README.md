@@ -40,9 +40,11 @@ sudo .venv/bin/python src/manual_control.py           # on the Orange Pi
 ```
 src/
 ├── manual_control.py   keyboard control (run this)
-├── pins.py             Orange Pi pins: GPIO and PWM
+├── pins/               Orange Pi pins: gpio.py, pwm.py, dummy.py (no hardware)
 ├── motors/             stepper.py (pan) and servo.py (tilt)
-└── weather.py          DHT11 temperature and humidity
+└── weather/            dht11.py: temperature and humidity
 ```
+
+Programs are files in `src/`, libraries are folders (packages).
 
 The bird tracker can import `motors` and `weather` the same way `manual_control.py` does.

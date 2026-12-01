@@ -1,4 +1,4 @@
-"""Weather: DHT11 temperature and humidity sensor on one GPIO pin.
+"""DHT11 temperature and humidity sensor on one GPIO pin.
 
 How the DHT11 talks: the Orange Pi pulls the data line low for 20 ms to ask for a
 measurement. The sensor answers with 40 bits, each a ~50 us low pulse followed by a
