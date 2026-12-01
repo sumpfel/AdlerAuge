@@ -1,195 +1,14 @@
-"""Pan/tilt hardware of AdlerAuge on the Orange Pi Zero 3W.
+"""Pan: 28BYJ-48 stepper motor through a ULN2003 driver on 4 GPIO pins.
 
-    pan   28BYJ-48 stepper motor, through a ULN2003 driver on 4 GPIO pins
-    tilt  SG90 micro servo on a hardware PWM pin
-
-The Orange Pi does all the control itself: it generates the step sequence for the
-stepper and the pulses for the servo. The ULN2003 only switches the coil current,
-which a GPIO pin cannot deliver.
-
-Wiring and power: doc/wiring.md
+The Orange Pi generates the step sequence itself. The ULN2003 only switches the coil
+current, which a GPIO pin cannot deliver.
 """
 
-from __future__ import annotations
-
 import contextlib
-import re
 import threading
 import time
 
-# Physical header pin -> GPIO name on the Orange Pi Zero 3W (from `gpio readall`).
-HEADER_PINS = {
-    3: "PB3", 5: "PB2", 7: "PB4", 8: "PB9", 10: "PB10", 11: "PB0", 12: "PB5", 13: "PB1",
-    15: "PE11", 16: "PL2", 18: "PL3", 19: "PE2", 21: "PE3", 22: "PD0", 23: "PE1",
-    24: "PE0", 26: "PE4", 27: "PL5", 28: "PL4", 29: "PE12", 31: "PE13", 32: "PD1",
-    33: "PD3", 35: "PB6", 36: "PD2", 37: "PD4", 38: "PB8", 40: "PB7",
-}
-
-
-def gpio_line(pin: int | str) -> tuple[str, str, int]:
-    """Header pin number (e.g. 11) or GPIO name (e.g. "PB0") -> (name, chip device, line)."""
-    if isinstance(pin, int) or str(pin).isdigit():
-        name = HEADER_PINS.get(int(pin))
-        if name is None:
-            raise ValueError(f"header pin {pin} is not a GPIO pin")
-    else:
-        name = str(pin).upper()
-    match = re.fullmatch(r"P([A-Z])(\d{1,2})", name)
-    if not match or int(match[2]) > 31:
-        raise ValueError(f"not a GPIO name: {pin!r} (use a header pin like 11 or a name like PB0)")
-    number = (ord(match[1]) - ord("A")) * 32 + int(match[2])
-    # Zero 3W: gpiochip0 = 2000000.pinctrl (PA..PK, lines 0-351), gpiochip1 = 7025000.pinctrl (PL..)
-    if number < 352:
-        return name, "/dev/gpiochip0", number
-    return name, "/dev/gpiochip1", number - 352
-
-
-# ------------------------------------------------------------------------------ outputs
-
-
-class GpioPin:
-    """One GPIO output via the GPIO character device."""
-
-    def __init__(self, pin: int | str):
-        from periphery import GPIO  # imported here so the dummy hardware works without it
-
-        name, chip, line = gpio_line(pin)
-        self.label = f"pin {pin} ({name})" if str(pin).isdigit() else name
-        try:
-            self._gpio = GPIO(chip, line, "low", label="adlerauge")
-        except OSError as exc:
-            raise OSError(exc.errno, f"GPIO {self.label}: {exc.strerror or exc}") from exc
-
-    def write(self, value: bool) -> None:
-        self._gpio.write(value)
-
-    def close(self) -> None:
-        with contextlib.suppress(OSError):
-            self._gpio.write(False)
-        self._gpio.close()
-
-
-class SysfsPwmOutput:
-    """One hardware PWM channel: /sys/class/pwm/pwmchip<chip>/pwm<channel>."""
-
-    def __init__(self, chip: int, channel: int, freq_hz: float):
-        from periphery import PWM
-
-        self.label = f"pwmchip{chip}/pwm{channel}"
-        self._enabled = False
-        with self._step("export"):
-            self._pwm = PWM(chip, channel)
-        try:
-            # A fresh channel has period 0, and then the kernel rejects every write to
-            # "enable" (even 0). Only an already running channel needs disabling.
-            with self._step("disable"):
-                if self._pwm.enabled:
-                    self._pwm.disable()
-            period_ns = round(1e9 / freq_hz)
-            with self._step("set period"):
-                # The kernel rejects duty > period, so shrink a leftover duty first.
-                if self._pwm.duty_cycle_ns > period_ns:
-                    self._pwm.duty_cycle_ns = 0
-                self._pwm.period_ns = period_ns
-            self._make_polarity_normal()
-        except BaseException:
-            self._pwm.close()
-            raise
-
-    @contextlib.contextmanager
-    def _step(self, what: str):
-        """Add the channel and the failed step to sysfs errors."""
-        try:
-            yield
-        except OSError as exc:
-            raise OSError(exc.errno, f"{self.label}: {what} failed ({exc.strerror or exc})") from exc
-
-    def _make_polarity_normal(self) -> None:
-        # The Zero 3W driver starts channels as "inversed": that would turn a 1.5 ms pulse
-        # into 18.5 ms, so refuse to run rather than drive the servo wrongly.
-        try:
-            polarity = self._pwm.polarity
-        except OSError:
-            return  # driver without polarity support: always normal
-        if polarity != "normal":
-            with self._step("set polarity to normal"):
-                self._pwm.polarity = "normal"
-
-    def set_pulse(self, pulse_us: float) -> None:
-        with self._step("set duty cycle"):
-            self._pwm.duty_cycle_ns = round(pulse_us * 1000)
-        if not self._enabled:
-            with self._step("enable"):
-                self._pwm.enable()
-            self._enabled = True
-
-    def release(self) -> None:
-        # A constant low signal (duty 0) releases the servo just like a disabled output.
-        # The channel stays enabled on purpose: the Zero 3W driver disables it again on
-        # unexport and logs an "unbalanced disables" kernel warning if it already was.
-        if self._enabled:
-            with self._step("set duty cycle"):
-                self._pwm.duty_cycle_ns = 0
-
-    def close(self) -> None:
-        try:
-            self.release()
-        finally:
-            self._pwm.close()  # unexports the channel, the driver switches it off
-
-
-class DummyPin:
-    """Stands in for a GPIO pin or PWM output when there is no hardware."""
-
-    def __init__(self, label: str):
-        self.label = f"dummy {label}"
-
-    def write(self, value: bool) -> None:
-        pass
-
-    def set_pulse(self, pulse_us: float) -> None:
-        pass
-
-    def release(self) -> None:
-        pass
-
-    def close(self) -> None:
-        pass
-
-
-# --------------------------------------------------------------------------------- axes
-
-
-class Servo:
-    """Servo on a PWM output, positioned by pulse width in microseconds."""
-
-    def __init__(self, output, min_us: float, max_us: float, center_us: float,
-                 invert: bool = False):
-        self.output = output
-        self.min_us = min_us
-        self.max_us = max_us
-        self.center_us = center_us
-        self.invert = invert
-        self.pulse_us = center_us
-        self.holding = False
-
-    def goto(self, pulse_us: float) -> None:
-        self.pulse_us = min(self.max_us, max(self.min_us, pulse_us))
-        self.output.set_pulse(self.pulse_us)
-        self.holding = True
-
-    def move(self, delta_us: float) -> None:
-        self.goto(self.pulse_us + (-delta_us if self.invert else delta_us))
-
-    def hold(self) -> None:
-        self.goto(self.pulse_us)
-
-    def release(self) -> None:
-        self.output.release()
-        self.holding = False
-
-
-# Coil patterns for ULN2003 inputs IN1..IN4.
+# Coil patterns for the ULN2003 inputs IN1..IN4.
 HALF_STEP = ((1, 0, 0, 0), (1, 1, 0, 0), (0, 1, 0, 0), (0, 1, 1, 0),
              (0, 0, 1, 0), (0, 0, 1, 1), (0, 0, 0, 1), (1, 0, 0, 1))
 FULL_STEP = ((1, 1, 0, 0), (0, 1, 1, 0), (0, 0, 1, 1), (1, 0, 0, 1))
@@ -215,7 +34,7 @@ class Stepper:
                  hold: bool = False, invert: bool = False):
         if len(coils) != 4:
             raise ValueError("the stepper needs exactly 4 coil outputs (IN1..IN4)")
-        self.coils = coils
+        self.coils = coils        # 4 pins.GpioPin, opened and closed by the caller
         self.half_step = half_step
         self.steps_per_rev = (64 if half_step else 32) * gear_ratio
         self.max_speed_dps = max_speed_dps

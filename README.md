@@ -20,12 +20,14 @@ cd AdlerAuge
 - Orange Pi Zero 3W
 - pan: 28BYJ-48 stepper motor (5 V) on a stepper driver board
 - tilt: Tower Pro SG90 micro servo
+- weather: DHT11 temperature and humidity sensor
 
 Wiring: [doc/wiring.md](doc/wiring.md)
 
 ## Manual control
 
-Turn and tilt the camera with the arrow keys (or WASD):
+Turn and tilt the camera with the arrow keys (or WASD). Temperature and humidity are
+shown below:
 
 ```
 sudo .venv/bin/python src/manual_control.py           # on the Orange Pi
@@ -33,4 +35,14 @@ sudo .venv/bin/python src/manual_control.py           # on the Orange Pi
 .venv/bin/python src/manual_control.py --help         # all options
 ```
 
-The motor code is in [src/pantilt.py](src/pantilt.py), so the bird tracker can use it too.
+## Code
+
+```
+src/
+├── manual_control.py   keyboard control (run this)
+├── pins.py             Orange Pi pins: GPIO and PWM
+├── motors/             stepper.py (pan) and servo.py (tilt)
+└── weather.py          DHT11 temperature and humidity
+```
+
+The bird tracker can import `motors` and `weather` the same way `manual_control.py` does.
