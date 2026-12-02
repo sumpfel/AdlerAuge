@@ -28,8 +28,9 @@ from .sharing import BusLock, ScreenLock
 SPI_DEVICE = "/dev/spidev3.0"  # SPI3, chip select 0 = header pin 24
 
 # Memory access control (MADCTL) per rotation: swap rows and columns, mirror.
+# The KMRTM35018's glass is mirrored compared to most ILI9488 boards: MY is flipped.
 _MY, _MX, _MV, _BGR = 0x80, 0x40, 0x20, 0x08
-ROTATIONS = {0: _MX, 90: _MV, 180: _MY, 270: _MX | _MY | _MV}
+ROTATIONS = {0: _MX | _MY, 90: _MV | _MY, 180: 0, 270: _MX | _MV}
 
 # From LCDwiki's MSP3520 example, which is known to work with the KMRTM35018.
 INIT_SEQUENCE = (
