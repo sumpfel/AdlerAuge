@@ -46,17 +46,9 @@ class GpioPin:
     """
 
     def __init__(self, pin: int | str, *, open_drain: bool = False, idle_high: bool = False):
-        from periphery import GPIO  # imported here so the dummy mode works without it
-
-        name, chip, line = gpio_line(pin)
-        self.label = f"pin {pin} ({name})" if str(pin).isdigit() else name
         self._idle = open_drain or idle_high  # level at start and after close
         options = {"bias": "pull_up", "drive": "open_drain"} if open_drain else {}
-        try:
-            self._gpio = GPIO(chip, line, "high" if self._idle else "low",
-                              label="adlerauge", **options)
-        except OSError as exc:
-            raise OSError(exc.errno, f"GPIO {self.label}: {exc.strerror or exc}") from exc
+        self._gpio, self.label = _open_line(pin, "high" if self._idle else "low", **options)
 
     def write(self, value: bool) -> None:
         self._gpio.write(value)
@@ -68,3 +60,29 @@ class GpioPin:
         with contextlib.suppress(OSError):
             self._gpio.write(self._idle)
         self._gpio.close()
+
+
+class GpioInput:
+    """One GPIO pin as an input, with the pull-up on: reads high unless something
+    pulls it low (e.g. the touch controller's IRQ while the screen is pressed)."""
+
+    def __init__(self, pin: int | str):
+        self._gpio, self.label = _open_line(pin, "in", bias="pull_up")
+
+    def read(self) -> bool:
+        return self._gpio.read()
+
+    def close(self) -> None:
+        self._gpio.close()
+
+
+def _open_line(pin: int | str, direction: str, **options):
+    """Request one GPIO line. Returns (periphery GPIO, label for messages)."""
+    from periphery import GPIO  # imported here so the dummy mode works without it
+
+    name, chip, line = gpio_line(pin)
+    label = f"pin {pin} ({name})" if str(pin).isdigit() else name
+    try:
+        return GPIO(chip, line, direction, label="adlerauge", **options), label
+    except OSError as exc:
+        raise OSError(exc.errno, f"GPIO {label}: {exc.strerror or exc}") from exc

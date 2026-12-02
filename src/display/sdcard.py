@@ -5,8 +5,9 @@ system. Works with SDHC/SDXC cards and old SD cards up to 2 GB, not with MMC car
 
 The card's chip select (SD_CS) is a normal GPIO pin, not the SPI chip select: the card
 must stay selected for a whole command with its answer and data, and spidev drops the
-chip select after every transfer. Meanwhile the bus lock keeps the display off the
-wires. /dev/spidev3.1 is only used for the clock, and its chip select pin 26 stays free.
+chip select after every transfer. Meanwhile the bus lock keeps the display and the
+touch controller off the wires. /dev/spidev3.1 is only used for the clock, and its chip
+select pin 26 stays free.
 
     card = SDCard()
     print(card.size_bytes)
@@ -21,8 +22,8 @@ import time
 
 from pins import GpioPin
 
-from .screen import open_spi
 from .sharing import BusLock
+from .spi import open_spi, transfer
 
 SPI_DEVICE = "/dev/spidev3.1"
 BLOCK_SIZE = 512
@@ -53,8 +54,9 @@ class SDCard:
             stack.callback(self._bus.close)
             self._spi = open_spi(spi_device, START_HZ)
             stack.callback(self._spi.close)
+            self._hz = START_HZ
             self._start()
-            self._spi.max_speed = spi_hz
+            self._hz = spi_hz
         except BaseException:
             stack.close()
             raise
@@ -167,7 +169,7 @@ class SDCard:
                 self._transfer(b"\xff")  # one more byte, so the card lets go of MISO
 
     def _transfer(self, data: bytes) -> bytes:
-        return bytes(self._spi.transfer(data))
+        return transfer(self._spi, data, self._hz)
 
     def _command(self, index: int, argument: int, crc: int = 0x01, wait: bool = True) -> int:
         """Send a command and return its R1 answer (0 = ok). The CRC only counts for

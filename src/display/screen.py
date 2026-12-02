@@ -1,7 +1,8 @@
 """ILI9488 3.5" TFT with 480x320 pixels on SPI3, e.g. the KMRTM35018-SPI module.
 
-Draw a picture with Pillow, then show() it. Only the pixels that changed since the
-last show() are sent. The whole screen takes ~0.1 s at 40 MHz, a changed number a few ms.
+Draw a picture with Pillow, then show() it. Only the areas that changed since the
+last show() are sent, each in its own small box. The whole screen takes ~0.1 s at
+40 MHz, a changed number a few ms.
 
 How it talks: a command byte with DC low, then its data with DC high. Over SPI the
 ILI9488 only takes 18-bit color: 3 bytes per pixel, of which it uses the top 6 bits.
@@ -24,8 +25,10 @@ from PIL import Image, ImageChops
 from pins import GpioPin, gpio_line
 
 from .sharing import BusLock, ScreenLock
+from .spi import open_spi
 
 SPI_DEVICE = "/dev/spidev3.0"  # SPI3, chip select 0 = header pin 24
+TILE = 32  # changes are collected in tiles of this many pixels
 
 # Memory access control (MADCTL) per rotation: swap rows and columns, mirror.
 # The KMRTM35018's glass is mirrored compared to most ILI9488 boards: MY is flipped.
@@ -105,12 +108,11 @@ class Screen:
         """
         new = self.frame.copy()
         new.paste(image.convert("RGB") if image.mode != "RGB" else image, xy)
-        box = ImageChops.difference(self.frame, new).getbbox()
-        if box is None:
-            return False
-        self._send(box, new.crop(box))
+        boxes = changed_areas(ImageChops.difference(self.frame, new))
+        for box in boxes:
+            self._send(box, new.crop(box))
         self.frame = new
-        return True
+        return bool(boxes)
 
     def redraw(self) -> None:
         """Send the whole picture again."""
@@ -218,13 +220,34 @@ class DummyScreen:
         pass
 
 
-def open_spi(device: str, hz: int):
-    from periphery import SPI  # imported here so the dummy mode works without it
+def changed_areas(diff: Image.Image) -> list[tuple[int, int, int, int]]:
+    """Boxes around the changed (non-black) pixels of `diff`.
 
-    try:
-        return SPI(device, 0, hz)
-    except OSError as exc:
-        raise OSError(exc.errno, f"{device}: {exc.strerror or exc}") from exc
+    One box around everything would often be most of the screen, e.g. a clock in one
+    corner and a number in another. Rewriting that much each time makes the screen
+    flicker. So the changes are found tile by tile, and changed tiles next to each
+    other in a row become one box.
+    """
+    whole = diff.getbbox()
+    if whole is None:
+        return []
+    left0, top0, right0, bottom0 = whole
+    boxes = []
+    for top in range(top0 - top0 % TILE, bottom0, TILE):
+        run = None
+        for left in range(left0 - left0 % TILE, right0, TILE):
+            box = diff.crop((left, top, left + TILE, top + TILE)).getbbox()
+            if box is None:
+                if run:
+                    boxes.append(run)
+                run = None
+                continue
+            box = (left + box[0], top + box[1], left + box[2], top + box[3])
+            run = box if run is None else (min(run[0], box[0]), min(run[1], box[1]),
+                                           max(run[2], box[2]), max(run[3], box[3]))
+        if run:
+            boxes.append(run)
+    return boxes
 
 
 def spi_chunk_size() -> int:

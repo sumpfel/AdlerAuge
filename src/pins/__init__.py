@@ -5,7 +5,7 @@ sensor get their pins from here. On the Orange Pi this needs root.
 """
 
 from .dummy import DummyPin
-from .gpio import GpioPin, gpio_line
+from .gpio import GpioInput, GpioPin, gpio_line
 from .pwm import PwmOutput
 
-__all__ = ["DummyPin", "GpioPin", "PwmOutput", "gpio_line"]
+__all__ = ["DummyPin", "GpioInput", "GpioPin", "PwmOutput", "gpio_line"]

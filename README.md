@@ -21,7 +21,7 @@ cd AdlerAuge
 - pan: 28BYJ-48 stepper motor (5 V) on a stepper driver board
 - tilt: Tower Pro SG90 micro servo
 - weather: DHT11 temperature and humidity sensor
-- screen: 3.5" TFT KMRTM35018-SPI (ILI9488, 480x320) with SD card slot
+- screen: 3.5" TFT KMRTM35018-SPI (ILI9488, 480x320) with touch (XPT2046) and SD card slot
 
 Wiring: [doc/wiring.md](doc/wiring.md)
 
@@ -43,9 +43,11 @@ sudo .venv/bin/python src/system_monitor.py            # CPU, RAM, SD card, GPU,
 .venv/bin/python src/system_monitor.py --dummy         # anywhere: writes the picture to a PNG
 sudo .venv/bin/python src/screen_mirror.py --install   # show the HDMI picture, starts at boot
 sudo .venv/bin/python src/screen_mirror.py --uninstall
+sudo .venv/bin/python src/touch_calibrate.py           # calibrate the touch, then draw on it
 ```
 
 The mirror steps aside while another program uses the screen and comes back after it.
+On the desktop the touch works as mouse: tap to click, drag to drag.
 
 ## Code
 
@@ -54,10 +56,12 @@ src/
 ├── manual_control.py   keyboard control (run this)
 ├── system_monitor.py   system state on the screen (run this)
 ├── screen_mirror.py    HDMI picture on the screen (run this, or as a service)
+├── touch_calibrate.py  calibrate and try the touch (run this)
 ├── pins/               Orange Pi pins: gpio.py, pwm.py, dummy.py (no hardware)
 ├── motors/             stepper.py (pan) and servo.py (tilt)
 ├── weather/            dht11.py: temperature and humidity
-├── display/            screen.py (ILI9488), sdcard.py (SD card slot), sharing.py
+├── display/            screen.py (ILI9488), touch.py (XPT2046), sdcard.py (SD card), spi.py, sharing.py
+├── hdmi/               x11.py (desktop: screenshot, mouse), console.py (text console)
 └── sysinfo/            stats.py: CPU, RAM, storage, temperatures, GPU, fan, network
 ```
 

@@ -42,7 +42,16 @@ Plug the motor's white plug into the driver board, then:
 | SCK | 23 |
 | LED | 33 |
 | SDO (MISO) | not connected |
-| T_CLK, T_CS, T_DIN, T_DO, T_IRQ | not connected |
+
+Touch:
+
+| Touch | Orange Pi pin |
+|---|---|
+| T_CLK | 23 (together with SCK) |
+| T_CS | 37 |
+| T_DIN | 19 (together with SDI) |
+| T_DO | 21 |
+| T_IRQ | 36 |
 
 SD card slot (only when you use it):
 
@@ -50,7 +59,7 @@ SD card slot (only when you use it):
 |---|---|
 | SD_CS | 35 |
 | SD_MOSI | 19 (together with SDI) |
-| SD_MISO | 21 |
+| SD_MISO | 21 (together with T_DO) |
 | SD_SCK | 23 (together with SCK) |
 
 ## Notes
@@ -58,7 +67,7 @@ SD card slot (only when you use it):
 - Power the DHT11 from 3.3V, not 5V: with 5V its DATA line puts 5V on pin 22.
 - A bare DHT11 with 4 legs (no small board) needs a 10 kΩ resistor between VCC and DATA.
 - Leave the display's SDO (MISO) unconnected: it never lets go of the line and would
-  disturb the SD card.
+  disturb the touch and the SD card.
 - LED goes through a transistor on the module. If yours has none, put LED on 3.3V and
   start the programs with `--backlight-pin none`.
 
@@ -73,4 +82,5 @@ SD card slot (only when you use it):
 sudo .venv/bin/python src/manual_control.py
 sudo .venv/bin/python src/system_monitor.py
 sudo .venv/bin/python src/screen_mirror.py --install   # HDMI picture on the screen, at boot
+sudo .venv/bin/python src/touch_calibrate.py           # once, after wiring the touch
 ```

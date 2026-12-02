@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Show the HDMI picture on the 3.5" TFT whenever no other program uses the screen.
+"""Show the HDMI picture on the 3.5" TFT whenever no other program uses the screen,
+and use its touch panel as the desktop's mouse: tap to click, drag to drag.
 
 Shows the desktop when it is on the active console, else the text console, scaled
 to fit. When a program opens the screen (e.g. system_monitor.py), the mirror steps
@@ -12,79 +13,44 @@ Run it at boot as a systemd service (options given here are kept for the service
 Or try it by hand:
     sudo .venv/bin/python src/screen_mirror.py
 
+Calibrate the touch panel once with touch_calibrate.py.
 Wiring: doc/wiring.md
 """
 
 import argparse
+import contextlib
 import errno
-import fcntl
-import os
-import re
 import shlex
 import signal
-import struct
 import subprocess
 import sys
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageGrab
+from PIL import Image, ImageChops, ImageDraw, ImageFont
 
-from display import ScreenLock, add_screen_arguments, screen_from_args
+from display import (ScreenLock, add_screen_arguments, add_touch_arguments, screen_from_args,
+                     touch_from_args)
+from hdmi import XPointer, XServer, active_console, find_x_server, grab_desktop, grab_framebuffer
 
 SERVICE = Path("/etc/systemd/system/adlerauge-screen.service")
-FBIOGET_VSCREENINFO = 0x4600
 X_RECHECK_S = 5.0     # how often to look for a (re)started desktop
 IDLE_AFTER_S = 3.0    # no change for this long: look less often
-X_SERVERS = ("Xorg", "X")
+TOUCH_POLL_S = 0.01
+RELEASE_AFTER = 3     # polls without touch before the mouse button goes up
 
 
-@dataclass
-class XServer:
-    display: str      # e.g. ":0"
-    auth: str | None  # its -auth file, so root may connect
-    vt: int | None    # the console it runs on, e.g. 7
+_reported: dict[str, str] = {}
 
 
-def find_x_server() -> XServer | None:
-    """The running desktop (X server), from its command line."""
-    for proc in Path("/proc").iterdir():
-        if not proc.name.isdigit():
-            continue
-        try:
-            args = [a.decode(errors="replace") for a in (proc / "cmdline").read_bytes().split(b"\0") if a]
-        except OSError:
-            continue
-        if not args or Path(args[0]).name not in X_SERVERS:
-            continue
-        display = next((a for a in args[1:] if re.fullmatch(r":\d+", a)), ":0")
-        auth = args[args.index("-auth") + 1] if "-auth" in args[:-1] else None
-        vt = next((int(a[2:]) for a in args if re.fullmatch(r"vt\d+", a)), None)
-        return XServer(display, auth, vt)
-    return None
-
-
-def active_console() -> int | None:
-    try:
-        return int(Path("/sys/class/tty/tty0/active").read_text().strip().removeprefix("tty"))
-    except (OSError, ValueError):
-        return None
-
-
-def grab_framebuffer(device: str) -> Image.Image:
-    """The text console, as it is on HDMI."""
-    with open(device, "rb") as fb:
-        info = fcntl.ioctl(fb, FBIOGET_VSCREENINFO, bytes(160))
-        width, height, _, _, _, y_offset, bits = struct.unpack_from("7I", info)
-        stride = int(Path(f"/sys/class/graphics/{Path(device).name}/stride").read_text())
-        fb.seek(y_offset * stride)
-        data = fb.read(height * stride)
-    if bits == 32:
-        return Image.frombuffer("RGB", (width, height), data, "raw", "BGRX", stride, 1)
-    if bits == 16:
-        return Image.frombuffer("RGB", (width, height), data, "raw", "BGR;16", stride, 1)
-    raise OSError(errno.EINVAL, f"{device}: {bits} bits per pixel are not supported")
+def report(message: str) -> None:
+    """Print a problem once, not again every frame."""
+    key = message.split(":")[0]
+    if _reported.get(key) != message:
+        print(message, file=sys.stderr, flush=True)
+        _reported[key] = message
 
 
 class Source:
@@ -93,9 +59,9 @@ class Source:
 
     def __init__(self, framebuffer: str):
         self.framebuffer = framebuffer
+        self.desktop: XServer | None = None  # set while the desktop is shown
         self._x: XServer | None = None
         self._x_checked = -X_RECHECK_S
-        self._last_error = None
 
     def grab(self) -> Image.Image:
         now = time.monotonic()
@@ -104,26 +70,41 @@ class Source:
         x = self._x
         if x is not None and (x.vt is None or x.vt == active_console()):
             try:
-                if x.auth:
-                    os.environ["XAUTHORITY"] = x.auth
-                return ImageGrab.grab(xdisplay=x.display)
+                image = grab_desktop(x)
+                self.desktop = x
+                return image
             except OSError as exc:
-                self._report(f"cannot grab the desktop {x.display}: {exc}")
+                report(f"cannot grab the desktop: {x.display}: {exc}")
+        self.desktop = None
         return grab_framebuffer(self.framebuffer)
 
-    def _report(self, error: str) -> None:
-        if error != self._last_error:  # once, not every frame
-            print(error, file=sys.stderr, flush=True)
-            self._last_error = error
+
+@dataclass(frozen=True)
+class View:
+    """What the screen shows: a picture of source_size, scaled into box."""
+    source_size: tuple[int, int]
+    box: tuple[int, int, int, int]  # left, top, width, height on the screen
+    desktop: XServer | None         # None: not the desktop
+
+    def to_source(self, x: int, y: int) -> tuple[int, int]:
+        left, top, w, h = self.box
+        sw, sh = self.source_size
+        return (min(max(round((x - left) * sw / w), 0), sw - 1),
+                min(max(round((y - top) * sh / h), 0), sh - 1))
 
 
-def fit(image: Image.Image, size: tuple[int, int]) -> Image.Image:
-    """Scale to fit `size` and keep the shape; black bars fill the rest."""
-    scale = min(size[0] / image.width, size[1] / image.height)
-    w, h = max(1, round(image.width * scale)), max(1, round(image.height * scale))
-    canvas = Image.new("RGB", size)
-    canvas.paste(image.convert("RGB").resize((w, h), Image.Resampling.BOX),
-                 ((size[0] - w) // 2, (size[1] - h) // 2))
+def placement(size: tuple[int, int], screen: tuple[int, int]) -> tuple[int, int, int, int]:
+    """Where a picture of `size` goes on the screen: as big as fits, centered."""
+    scale = min(screen[0] / size[0], screen[1] / size[1])
+    w, h = max(1, round(size[0] * scale)), max(1, round(size[1] * scale))
+    return (screen[0] - w) // 2, (screen[1] - h) // 2, w, h
+
+
+def fit(image: Image.Image, screen: tuple[int, int]) -> Image.Image:
+    """Scale to fit the screen and keep the shape; black bars fill the rest."""
+    left, top, w, h = placement(image.size, screen)
+    canvas = Image.new("RGB", screen)
+    canvas.paste(image.convert("RGB").resize((w, h), Image.Resampling.BOX), (left, top))
     return canvas
 
 
@@ -134,7 +115,90 @@ def message(size: tuple[int, int], text: str) -> Image.Image:
     return img
 
 
-def mirror(screen, lock: ScreenLock, source: Source, fps: float, idle_fps: float) -> None:
+class TouchMouse:
+    """Turns touches on the TFT into mouse moves and clicks on the desktop.
+
+    Runs in its own thread, so the touch reacts while a picture is being prepared.
+    """
+
+    def __init__(self, touch):
+        self.touch = touch
+        self.view: View | None = None  # set by the mirror for every picture
+        self._pointer: XPointer | None = None
+        self._pressed = False
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._run, name="touch", daemon=True)
+        self._thread.start()
+
+    def close(self) -> None:
+        self._stop.set()
+        self._thread.join()
+        if self._pointer is not None:
+            if self._pressed:
+                self._pointer.button(False)
+            self._pointer.close()
+
+    def _run(self) -> None:
+        misses = 0
+        while not self._stop.wait(TOUCH_POLL_S):
+            try:
+                point = self.touch.read()
+            except OSError as exc:
+                report(f"touch: {exc}")
+                continue
+            view = self.view
+            pointer = None
+            if point is not None and view is not None and view.desktop is not None:
+                pointer = self._pointer_for(view.desktop)
+            if pointer is not None:
+                misses = 0
+                pointer.move(*view.to_source(*point))
+                if not self._pressed:
+                    pointer.button(True)
+                    self._pressed = True
+            elif self._pressed:
+                misses += 1  # a resistive panel loses contact for a moment now and then
+                if misses >= RELEASE_AFTER:
+                    self._pointer.button(False)
+                    self._pressed = False
+
+    def _pointer_for(self, desktop: XServer) -> XPointer | None:
+        if self._pointer is not None and self._pointer.server == desktop:
+            return self._pointer
+        if self._pointer is not None:
+            self._pointer.close()
+            self._pointer, self._pressed = None, False
+        try:
+            self._pointer = XPointer(desktop)
+        except OSError as exc:
+            report(f"touch: {exc}")
+        return self._pointer
+
+
+@contextlib.contextmanager
+def touch_mouse(args: argparse.Namespace, screen):
+    """The touch panel as mouse, or None if it is off or not there."""
+    if args.no_touch:
+        yield None
+        return
+    try:
+        touch = touch_from_args(args, screen)
+    except (OSError, ValueError) as exc:
+        report(f"touch off: {exc}")
+        yield None
+        return
+    if not touch.calibrated:
+        report("touch: not calibrated yet, run touch_calibrate.py")
+    bridge = TouchMouse(touch)
+    try:
+        yield bridge
+    finally:
+        bridge.close()
+        touch.close()
+
+
+def mirror(screen, lock: ScreenLock, source: Source, fps: float, idle_fps: float,
+           mouse: TouchMouse | None) -> None:
     """Copy the picture until another program wants the screen."""
     last_change = time.monotonic()
     last_grab = None
@@ -142,13 +206,16 @@ def mirror(screen, lock: ScreenLock, source: Source, fps: float, idle_fps: float
         start = time.monotonic()
         try:
             grab = source.grab()
+            desktop = source.desktop
         except OSError as exc:
-            grab = message(screen.size, f"no picture:\n{exc}")
+            grab, desktop = message(screen.size, f"no picture:\n{exc}"), None
         # Comparing is much cheaper than scaling, so only scale what changed.
         if last_grab is None or last_grab.size != grab.size \
                 or ImageChops.difference(last_grab, grab).getbbox() is not None:
             screen.show(fit(grab, screen.size))
             last_grab, last_change = grab, start
+        if mouse is not None:
+            mouse.view = View(grab.size, placement(grab.size, screen.size), desktop)
         idle = start - last_change > IDLE_AFTER_S
         next_frame = start + 1 / (idle_fps if idle else fps)
         while True:  # wait for the next frame, but step aside at once when asked
@@ -207,6 +274,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
                    help="run it at boot as systemd service (with the other options given)")
     p.add_argument("--uninstall", action="store_true", help="remove the systemd service")
     add_screen_arguments(p)
+    add_touch_arguments(p, with_switch=True)
     args = p.parse_args(argv)
     if not 0.2 <= args.idle_fps <= args.fps <= 30:
         p.error("need 0.2 <= --idle-fps <= --fps <= 30")
@@ -245,9 +313,9 @@ def main(argv: list[str] | None = None) -> int:
         while True:
             lock.wait(on_wait=lambda holder: print(f"Waiting: the screen is used by {holder}.",
                                                    flush=True))
-            with screen_from_args(args, lock=lock) as screen:
+            with screen_from_args(args, lock=lock) as screen, touch_mouse(args, screen) as mouse:
                 print("Showing the HDMI picture.", flush=True)
-                mirror(screen, lock, source, args.fps, args.idle_fps)
+                mirror(screen, lock, source, args.fps, args.idle_fps, mouse)
             print("A program takes the screen, waiting until it is done.", flush=True)
             lock.hand_over()
     except KeyboardInterrupt:
