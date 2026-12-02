@@ -38,6 +38,7 @@ from hdmi import XPointer, XServer, active_console, find_x_server, grab_desktop,
 SERVICE = Path("/etc/systemd/system/adlerauge-screen.service")
 X_RECHECK_S = 5.0     # how often to look for a (re)started desktop
 IDLE_AFTER_S = 3.0    # no change for this long: look less often
+CONSOLE_FPS = 2.0     # the text console: reading /dev/fb0 is slow (~45 ms)
 TOUCH_POLL_S = 0.01
 RELEASE_AFTER = 3     # polls without touch before the mouse button goes up
 
@@ -55,27 +56,36 @@ def report(message: str) -> None:
 
 class Source:
     """Where the picture comes from: the desktop if it is on the active console,
-    else the text console."""
+    else the text console.
+
+    While the desktop starts, crashes or restarts, the text console is left alone:
+    reading /dev/fb0 then can help the vendor display driver hang (seen 2026-12-02).
+    """
 
     def __init__(self, framebuffer: str):
         self.framebuffer = framebuffer
         self.desktop: XServer | None = None  # set while the desktop is shown
         self._x: XServer | None = None
+        self._manager = False
         self._x_checked = -X_RECHECK_S
 
     def grab(self) -> Image.Image:
+        """Raises OSError while there is nothing to show."""
         now = time.monotonic()
         if now - self._x_checked >= X_RECHECK_S:
-            self._x, self._x_checked = find_x_server(), now
+            (self._x, self._manager), self._x_checked = find_x_server(), now
+        self.desktop = None
         x = self._x
         if x is not None and (x.vt is None or x.vt == active_console()):
             try:
                 image = grab_desktop(x)
-                self.desktop = x
-                return image
             except OSError as exc:
                 report(f"cannot grab the desktop: {x.display}: {exc}")
-        self.desktop = None
+                raise OSError(errno.EAGAIN, "waiting for the desktop") from exc
+            self.desktop = x
+            return image
+        if x is None and self._manager:
+            raise OSError(errno.EAGAIN, "waiting for the desktop to start")
         return grab_framebuffer(self.framebuffer)
 
 
@@ -208,7 +218,7 @@ def mirror(screen, lock: ScreenLock, source: Source, fps: float, idle_fps: float
             grab = source.grab()
             desktop = source.desktop
         except OSError as exc:
-            grab, desktop = message(screen.size, f"no picture:\n{exc}"), None
+            grab, desktop = message(screen.size, f"no picture:\n{exc.strerror or exc}"), None
         # Comparing is much cheaper than scaling, so only scale what changed.
         if last_grab is None or last_grab.size != grab.size \
                 or ImageChops.difference(last_grab, grab).getbbox() is not None:
@@ -217,7 +227,8 @@ def mirror(screen, lock: ScreenLock, source: Source, fps: float, idle_fps: float
         if mouse is not None:
             mouse.view = View(grab.size, placement(grab.size, screen.size), desktop)
         idle = start - last_change > IDLE_AFTER_S
-        next_frame = start + 1 / (idle_fps if idle else fps)
+        rate = idle_fps if idle else fps if desktop else min(fps, CONSOLE_FPS)
+        next_frame = start + 1 / rate
         while True:  # wait for the next frame, but step aside at once when asked
             if lock.wanted():
                 return

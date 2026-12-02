@@ -10,6 +10,7 @@ from pathlib import Path
 from PIL import Image, ImageGrab
 
 X_SERVERS = ("Xorg", "X")
+DISPLAY_MANAGERS = ("lightdm", "gdm3", "gdm", "sddm", "lxdm", "xdm")
 
 
 @dataclass(frozen=True)
@@ -24,8 +25,10 @@ class XServer:
             os.environ["XAUTHORITY"] = self.auth
 
 
-def find_x_server() -> XServer | None:
-    """The running desktop (X server), from its command line."""
+def find_x_server() -> tuple[XServer | None, bool]:
+    """The running desktop (X server) from its command line, and whether a display
+    manager (e.g. lightdm) runs, which starts or restarts the desktop."""
+    server, manager = None, False
     for proc in Path("/proc").iterdir():
         if not proc.name.isdigit():
             continue
@@ -34,13 +37,14 @@ def find_x_server() -> XServer | None:
                     for a in (proc / "cmdline").read_bytes().split(b"\0") if a]
         except OSError:
             continue
-        if not args or Path(args[0]).name not in X_SERVERS:
-            continue
-        display = next((a for a in args[1:] if re.fullmatch(r":\d+", a)), ":0")
-        auth = args[args.index("-auth") + 1] if "-auth" in args[:-1] else None
-        vt = next((int(a[2:]) for a in args if re.fullmatch(r"vt\d+", a)), None)
-        return XServer(display, auth, vt)
-    return None
+        name = Path(args[0]).name if args else ""
+        manager = manager or name in DISPLAY_MANAGERS
+        if server is None and name in X_SERVERS:
+            display = next((a for a in args[1:] if re.fullmatch(r":\d+", a)), ":0")
+            auth = args[args.index("-auth") + 1] if "-auth" in args[:-1] else None
+            vt = next((int(a[2:]) for a in args if re.fullmatch(r"vt\d+", a)), None)
+            server = XServer(display, auth, vt)
+    return server, manager
 
 
 def grab_desktop(server: XServer) -> Image.Image:
