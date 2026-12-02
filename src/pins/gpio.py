@@ -40,14 +40,17 @@ class GpioPin:
     open_drain=True makes a data line that can also be read, e.g. for a sensor:
     write(False) pulls the line low, write(True) lets go of it, and a pull-up
     resistor brings it back high unless the other side holds it low.
+
+    idle_high=True starts the pin high and sets it high again on close, e.g. for an
+    active-low reset or chip select.
     """
 
-    def __init__(self, pin: int | str, *, open_drain: bool = False):
+    def __init__(self, pin: int | str, *, open_drain: bool = False, idle_high: bool = False):
         from periphery import GPIO  # imported here so the dummy mode works without it
 
         name, chip, line = gpio_line(pin)
         self.label = f"pin {pin} ({name})" if str(pin).isdigit() else name
-        self._idle = open_drain  # level to leave the pin at: let go (open drain) or low
+        self._idle = open_drain or idle_high  # level at start and after close
         options = {"bias": "pull_up", "drive": "open_drain"} if open_drain else {}
         try:
             self._gpio = GPIO(chip, line, "high" if self._idle else "low",

@@ -21,6 +21,7 @@ cd AdlerAuge
 - pan: 28BYJ-48 stepper motor (5 V) on a stepper driver board
 - tilt: Tower Pro SG90 micro servo
 - weather: DHT11 temperature and humidity sensor
+- screen: 3.5" TFT KMRTM35018-SPI (ILI9488, 480x320) with SD card slot
 
 Wiring: [doc/wiring.md](doc/wiring.md)
 
@@ -35,16 +36,31 @@ sudo .venv/bin/python src/manual_control.py           # on the Orange Pi
 .venv/bin/python src/manual_control.py --help         # all options
 ```
 
+## Screen
+
+```
+sudo .venv/bin/python src/system_monitor.py            # CPU, RAM, SD card, GPU, heat, weather
+.venv/bin/python src/system_monitor.py --dummy         # anywhere: writes the picture to a PNG
+sudo .venv/bin/python src/screen_mirror.py --install   # show the HDMI picture, starts at boot
+sudo .venv/bin/python src/screen_mirror.py --uninstall
+```
+
+The mirror steps aside while another program uses the screen and comes back after it.
+
 ## Code
 
 ```
 src/
 ├── manual_control.py   keyboard control (run this)
+├── system_monitor.py   system state on the screen (run this)
+├── screen_mirror.py    HDMI picture on the screen (run this, or as a service)
 ├── pins/               Orange Pi pins: gpio.py, pwm.py, dummy.py (no hardware)
 ├── motors/             stepper.py (pan) and servo.py (tilt)
-└── weather/            dht11.py: temperature and humidity
+├── weather/            dht11.py: temperature and humidity
+├── display/            screen.py (ILI9488), sdcard.py (SD card slot), sharing.py
+└── sysinfo/            stats.py: CPU, RAM, storage, temperatures, GPU, fan, network
 ```
 
 Programs are files in `src/`, libraries are folders (packages).
 
-The bird tracker can import `motors` and `weather` the same way `manual_control.py` does.
+The bird tracker can import `motors`, `weather` and `display` the same way `manual_control.py` does.

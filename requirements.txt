@@ -1,2 +1,3 @@
 # Python packages for AdlerAuge. Install/update with ./setup.sh
-python-periphery>=2.4,<3   # GPIO (stepper) and hardware PWM (servo)
+python-periphery>=2.4,<3   # GPIO (stepper), hardware PWM (servo), SPI (screen)
+pillow>=10.1,<14           # drawing on the screen, HDMI screen grabs

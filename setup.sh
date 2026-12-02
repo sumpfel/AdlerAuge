@@ -94,4 +94,5 @@ cat <<EOF
     Activate the venv:   source $VENV_DIR/bin/activate
     Pan/tilt (Pi):       sudo $VENV_DIR/bin/python src/manual_control.py
     Pan/tilt (no hw):    $VENV_DIR/bin/python src/manual_control.py --dummy
+    System monitor:      sudo $VENV_DIR/bin/python src/system_monitor.py
 EOF
