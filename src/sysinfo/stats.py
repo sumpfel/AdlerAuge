@@ -7,6 +7,7 @@ call only starts the measurement and leaves them at None.
 
 import fcntl
 import os
+import re
 import socket
 import struct
 import time
@@ -128,6 +129,8 @@ class SystemStats:
             load = read(dev / "load")  # e.g. "37@600000000Hz", not on every kernel
             if load and load.split("@")[0].isdigit():
                 self.gpu_percent = float(load.split("@")[0])
+        if self.gpu_percent is None:
+            self.gpu_percent = pvr_utilisation()
 
     def _update_network(self) -> None:
         rx = tx = 0
@@ -180,6 +183,13 @@ def temperatures() -> dict[str, float]:
         label = THERMAL_NAMES.get(name, name.replace("_", " ").upper())
         temps.setdefault(label, int(value) / 1000)
     return temps
+
+
+def pvr_utilisation() -> float | None:
+    """GPU load from the PowerVR driver (pvrsrvkm) debug info. Needs root."""
+    match = re.search(r"GPU Utilisation:\s*(\d+)\s*%",
+                      read(Path("/sys/kernel/debug/pvr/status")) or "")
+    return float(match[1]) if match else None
 
 
 def fan_percent() -> float | None:
