@@ -2,30 +2,34 @@
 
 ## Overview (40-pin header)
 
+![orange-pi pinout](image.png)
+
 | Used for | Pin | Pin | Used for |
 |---|---|---|---|
-| 3.3V: screen | 1 | 2 | 5V: stepper, amp |
-| **free** (I2C SDA) | 3 | 4 | 5V: servo |
-| **free** (I2C SCL) | 5 | 6 | GND: free |
+| 3.3V | 1 | 2 | 5V |
+| compass SDA | 3 | 4 | 5V |
+| compass SCL | 5 | 6 | GND |
 | servo signal | 7 | 8 | console TX (leave free) |
-| GND: servo | 9 | 10 | console RX (leave free) |
+| GND | 9 | 10 | console RX (leave free) |
 | stepper IN1 | 11 | 12 | I2S BCLK: mics + amp |
-| stepper IN3 | 13 | 14 | GND: stepper |
+| stepper IN3 | 13 | 14 | GND |
 | stepper IN4 | 15 | 16 | SD_CS |
-| 3.3V: DHT11, mics | 17 | 18 | (avoid, high at boot) |
-| SPI MOSI | 19 | 20 | GND: DHT11 |
-| SPI MISO | 21 | 22 | DHT11 DATA |
-| SPI SCK | 23 | 24 | screen CS |
-| GND: screen | 25 | 26 | SPI CS1 (taken) |
-| **free** | 27 | 28 | **free** |
-| screen DC | 29 | 30 | GND: mics |
+| 3.3V | 17 | 18 | (avoid, high at boot) |
+| SPI MOSI: screen, touch, SD, eyes | 19 | 20 | GND |
+| SPI MISO: touch, SD | 21 | 22 | DHT11 DATA |
+| SPI SCK: screen, touch, SD, eyes | 23 | 24 | screen CS |
+| GND | 25 | 26 | SPI CS1 (taken) |
+| left eye CS | 27 | 28 | right eye CS |
+| DC: screen + eyes | 29 | 30 | GND |
 | screen RESET | 31 | 32 | stepper IN2 |
-| screen LED | 33 | 34 | GND: amp |
+| screen LED | 33 | 34 | GND |
 | I2S LRCK: mics + amp | 35 | 36 | touch T_IRQ |
 | touch T_CS | 37 | 38 | I2S DIN: mics |
-| GND: free | 39 | 40 | I2S DOUT: amp |
+| GND | 39 | 40 | I2S DOUT: amp |
 
-Free: 3, 5, 27, 28.
+No pins left free. Extra inputs and outputs go on the USB board (FT232H, below).
+
+5V, 3.3V and GND are not fixed: see [Power](#power) at the bottom.
 
 ## Stepper (28BYJ-48)
 
@@ -37,31 +41,31 @@ Plug the motor's white plug into the driver board, then:
 | IN2 | 32 |
 | IN3 | 13 |
 | IN4 | 15 |
-| + (5V) | 2 |
-| − (GND) | 14 |
+| + | 5V |
+| − | GND |
 
 ## Servo (SG90)
 
 | SG90 wire | Orange Pi pin |
 |---|---|
 | orange (signal) | 7 |
-| red (5V) | 4 |
-| brown (GND) | 9 |
+| red | 5V |
+| brown | GND |
 
 ## Temperature/humidity sensor (DHT11)
 
 | DHT11 | Orange Pi pin |
 |---|---|
-| + (VCC) | 17 (3.3V) |
+| + (VCC) | 3.3V |
 | out (DATA) | 22 |
-| − (GND) | 20 |
+| − | GND |
 
 ## Screen (3.5" TFT KMRTM35018-SPI, ILI9488)
 
 | Display | Orange Pi pin |
 |---|---|
-| VCC | 1 (3.3V) |
-| GND | 25 |
+| VCC | 3.3V |
+| GND | GND |
 | CS | 24 |
 | RESET | 31 |
 | DC/RS | 29 |
@@ -89,29 +93,70 @@ SD card slot (only when you use it):
 | SD_MISO | 21 (together with T_DO) |
 | SD_SCK | 23 (together with SCK) |
 
+## Eyes (2× 1.28" round 240x240, GC9A01)
+
+Both eyes share all wires except CS:
+
+| Eye | Orange Pi pin |
+|---|---|
+| VCC | 3.3V |
+| GND | GND |
+| SCL | 23 (together with screen SCK) |
+| SDA | 19 (together with screen SDI) |
+| DC | 29 (together with screen DC) |
+| CS | left eye: 27, right eye: 28 |
+| RST | 3.3V |
+| BLK (if there) | not connected |
+
+## Compass (I2C, e.g. GY-271)
+
+| Compass | Orange Pi pin |
+|---|---|
+| VCC | 3.3V |
+| GND | GND |
+| SDA | 3 |
+| SCL | 5 |
+| DRDY | not connected |
+
 ## Microphones (2× I2S, e.g. INMP441)
 
 Both mics share all wires except L/R:
 
 | Mic | Orange Pi pin |
 |---|---|
-| VDD | 17 (3.3V) |
-| GND | 30 |
+| VDD | 3.3V |
+| GND | GND |
 | SCK | 12 |
 | WS | 35 |
 | SD | 38 |
-| L/R | mic 1: GND (30), mic 2: 3.3V (17) |
+| L/R | mic 1: GND, mic 2: 3.3V |
 
 ## Speaker (I2S amp, e.g. MAX98357A)
 
 | Amp | Orange Pi pin |
 |---|---|
-| VIN | 2 (5V) |
-| GND | 34 |
+| VIN | 5V |
+| GND | GND |
 | BCLK | 12 (together with mic SCK) |
 | LRC | 35 (together with mic WS) |
 | DIN | 40 |
 | SD, GAIN | not connected |
+
+## USB board (Adafruit FT232H): presence sensors and buttons
+
+Plug the FT232H into a USB port of the Orange Pi (the hub is fine). These parts are
+wired to the FT232H, not to the Orange Pi:
+
+| Part | FT232H pin |
+|---|---|
+| presence sensor 1 OUT (e.g. HLK-LD2410C) | C0 |
+| presence sensor 2 OUT | C1 |
+| presence sensors TX, RX | not connected |
+| button 1 | C2 |
+| button 2 | C3 |
+| button 3 | C4 |
+
+Free for LEDs etc.: C5–C7, D4–D7 (keep D0–D3 for I2C/SPI).
 
 ## Notes
 
@@ -121,12 +166,51 @@ Both mics share all wires except L/R:
   disturb the touch and the SD card.
 - LED goes through a transistor on the module. If yours has none, put LED on 3.3V and
   start the programs with `--backlight-pin none`.
-
+- Keep the eye cables short: they share the screen's fast SPI wires.
+- Mount the compass on the turning plate, as far as you can from the stepper, servo and
+  speaker (magnets).
+- Buttons: the other leg goes to GND, plus a 10 kΩ resistor from the C pin to 3V.
 - If the Pi reboots when the motors move, power the motors from a separate 5V supply and
   connect its GND to an Orange Pi GND pin.
-- `/boot/orangepiEnv.txt` needs `overlays=pwm0 spi3-cs0-cs1-spidev` (pin 7 and the screen).
-  That is already set on this Pi.
+- `/boot/orangepiEnv.txt` needs `overlays=pwm0 i2c0 spi3-cs0-cs1-spidev` (pin 7, the
+  compass, the screen and eyes). That is already set on this Pi.
 - Mics and speaker don't work yet: I2S0 still needs its own overlay (not written yet).
+
+## Power
+
+Use any pin of the right kind, or a breadboard rail fed from one.
+On the Orange Pi: 5V = 2, 4 · 3.3V = 1, 17 · GND = 6, 9, 14, 20, 25, 30, 34, 39.
+
+5V:
+- stepper driver +
+- servo red
+- amp VIN
+
+3.3V:
+- screen VCC
+- left eye VCC, RST
+- right eye VCC, RST
+- DHT11 +
+- compass VCC
+- mic 1 VDD
+- mic 2 VDD, L/R
+
+GND:
+- stepper driver −
+- servo brown
+- DHT11 −
+- screen GND
+- left eye GND
+- right eye GND
+- compass GND
+- mic 1 GND, L/R
+- mic 2 GND
+- amp GND
+
+On the FT232H (its own 5V, 3V, GND pins):
+- 5V: presence sensor 1 + 2 VCC
+- GND: presence sensor 1 + 2 GND, buttons 1–3
+- 3V: the 10 kΩ resistor of each button
 
 ## Run
 
