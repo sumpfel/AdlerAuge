@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Turn and tilt the AdlerAuge camera with the keyboard, and show the weather.
 
-    pan      28BYJ-48 stepper via ULN2003 on header pins 11, 12, 13, 15 (IN1..IN4)
+    pan      28BYJ-48 stepper via ULN2003 on header pins 11, 32, 13, 15 (IN1..IN4)
     tilt     SG90 servo on header pin 7 (hardware PWM, pwmchip0 channel 0)
     weather  DHT11 temperature and humidity sensor on header pin 22
 
@@ -224,7 +224,7 @@ def gpio_pin(text: str) -> str:
 def pin_list(text: str) -> list[str]:
     pins = [gpio_pin(p.strip()) for p in text.split(",") if p.strip()]
     if len(pins) != 4:
-        raise argparse.ArgumentTypeError("need 4 pins for IN1,IN2,IN3,IN4, e.g. 11,12,13,15")
+        raise argparse.ArgumentTypeError("need 4 pins for IN1,IN2,IN3,IN4, e.g. 11,32,13,15")
     return pins
 
 
@@ -235,7 +235,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     )
     p.add_argument("--dummy", action="store_true", help="no hardware, to try the controls anywhere")
     g = p.add_argument_group("pan: 28BYJ-48 stepper")
-    g.add_argument("--stepper-pins", type=pin_list, default="11,12,13,15", metavar="IN1,IN2,IN3,IN4",
+    g.add_argument("--stepper-pins", type=pin_list, default="11,32,13,15", metavar="IN1,IN2,IN3,IN4",
                    help="header pins (or GPIO names like PB0) wired to the ULN2003 inputs")
     g.add_argument("--pan-speed", type=float, default=60.0, help="top speed in degrees per second")
     g.add_argument("--pan-limit", type=float, default=180.0,

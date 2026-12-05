@@ -44,7 +44,7 @@ class SDCardError(Exception):
 class SDCard:
     """An SD card on SPI3. Opening it starts the card up."""
 
-    def __init__(self, cs_pin: int | str = 35, *, spi_hz: int = 20_000_000,
+    def __init__(self, cs_pin: int | str = 16, *, spi_hz: int = 20_000_000,
                  spi_device: str = SPI_DEVICE):
         stack = contextlib.ExitStack()
         try:
