@@ -1,5 +1,55 @@
 # Wiring
 
+## Diagram
+
+Numbers are Orange Pi header pins. Power (5V, 3.3V, GND) is listed at the bottom.
+
+```mermaid
+flowchart LR
+    PI["<b>Orange Pi Zero 3W</b>"]
+
+    STEP["Stepper driver<br>28BYJ-48"]
+    SERVO["Servo SG90"]
+    DHT["DHT11"]
+    COMP["Compass GY-271"]
+
+    SPI(["SPI3 bus<br>19 MOSI · 21 MISO · 23 SCK"])
+    SCREEN["Screen ILI9488"]
+    TOUCH["Touch XPT2046"]
+    SD["SD card slot"]
+    EYEL["Left eye GC9A01"]
+    EYER["Right eye GC9A01"]
+
+    I2S(["I2S0 bus<br>12 BCLK · 35 LRCK"])
+    MIC1["Mic 1 INMP441<br>L/R to GND"]
+    MIC2["Mic 2 INMP441<br>L/R to 3.3V"]
+    AMP["Amp MAX98357A"]
+
+    ESP["<b>ESP32-C3 Super Mini</b>"]
+    P1["Presence sensor 1<br>LD2410C"]
+    P2["Presence sensor 2<br>LD2410C"]
+    BTN["Buttons 1-3"]
+
+    PI ---|"11 · 32 · 13 · 15<br>IN1-IN4"| STEP
+    PI ---|"7"| SERVO
+    PI ---|"22"| DHT
+    PI ---|"3 SDA · 5 SCL"| COMP
+    PI === SPI
+    SPI ---|"24 CS · 29 DC<br>31 RESET · 33 LED"| SCREEN
+    SPI ---|"37 T_CS · 36 T_IRQ"| TOUCH
+    SPI ---|"16 SD_CS"| SD
+    SPI ---|"27 CS · 29 DC"| EYEL
+    SPI ---|"28 CS · 29 DC"| EYER
+    PI === I2S
+    I2S ---|"38 SD"| MIC1
+    I2S ---|"38 SD"| MIC2
+    I2S ---|"40 DIN"| AMP
+    PI ---|"USB cable"| ESP
+    ESP ---|"GPIO 0 · 1 (UART)"| P1
+    ESP ---|"GPIO 3 · 4 (UART)"| P2
+    ESP ---|"GPIO 5 · 6 · 7"| BTN
+```
+
 ## Overview (40-pin header)
 
 ![orange-pi pinout](image.png)
@@ -27,7 +77,7 @@
 | touch T_CS | 37 | 38 | I2S DIN: mics |
 | GND | 39 | 40 | I2S DOUT: amp |
 
-No pins left free. Extra inputs and outputs go on the USB board (FT232H, below).
+No pins left free. Extra inputs and outputs go on the ESP32-C3 (USB, below).
 
 5V, 3.3V and GND are not fixed: see [Power](#power) at the bottom.
 
@@ -142,21 +192,23 @@ Both mics share all wires except L/R:
 | DIN | 40 |
 | SD, GAIN | not connected |
 
-## USB board (Adafruit FT232H): presence sensors and buttons
+## ESP32-C3 Super Mini (USB): presence sensors and buttons
 
-Plug the FT232H into a USB port of the Orange Pi (the hub is fine). These parts are
-wired to the FT232H, not to the Orange Pi:
+Plug the ESP32-C3 into a USB port of the Orange Pi (the hub is fine). These parts are
+wired to the ESP32-C3, not to the Orange Pi:
 
-| Part | FT232H pin |
+| Part | ESP32-C3 pin |
 |---|---|
-| presence sensor 1 OUT (e.g. HLK-LD2410C) | C0 |
-| presence sensor 2 OUT | C1 |
-| presence sensors TX, RX | not connected |
-| button 1 | C2 |
-| button 2 | C3 |
-| button 3 | C4 |
+| presence sensor 1 (e.g. HLK-LD2410C) TX | GPIO 0 |
+| presence sensor 1 RX | GPIO 1 |
+| presence sensor 2 TX | GPIO 3 |
+| presence sensor 2 RX | GPIO 4 |
+| presence sensors OUT | not connected |
+| button 1 | GPIO 5 |
+| button 2 | GPIO 6 |
+| button 3 | GPIO 7 |
 
-Free for LEDs etc.: C5–C7, D4–D7 (keep D0–D3 for I2C/SPI).
+Free for LEDs etc.: GPIO 10, 20, 21 (2, 8, 9 are boot pins: better leave them).
 
 ## Notes
 
@@ -169,7 +221,7 @@ Free for LEDs etc.: C5–C7, D4–D7 (keep D0–D3 for I2C/SPI).
 - Keep the eye cables short: they share the screen's fast SPI wires.
 - Mount the compass on the turning plate, as far as you can from the stepper, servo and
   speaker (magnets).
-- Buttons: the other leg goes to GND, plus a 10 kΩ resistor from the C pin to 3V.
+- Buttons: the other leg goes to GND. No resistor needed (the ESP32's pull-up is used).
 - If the Pi reboots when the motors move, power the motors from a separate 5V supply and
   connect its GND to an Orange Pi GND pin.
 - `/boot/orangepiEnv.txt` needs `overlays=pwm0 i2c0 spi3-cs0-cs1-spidev` (pin 7, the
@@ -207,10 +259,9 @@ GND:
 - mic 2 GND
 - amp GND
 
-On the FT232H (its own 5V, 3V, GND pins):
+On the ESP32-C3 (its own 5V and GND pins):
 - 5V: presence sensor 1 + 2 VCC
 - GND: presence sensor 1 + 2 GND, buttons 1–3
-- 3V: the 10 kΩ resistor of each button
 
 ## Run
 

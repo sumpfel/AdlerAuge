@@ -23,7 +23,7 @@ cd AdlerAuge
 - weather: DHT11 temperature and humidity sensor
 - screen: 3.5" TFT KMRTM35018-SPI (ILI9488, 480x320) with touch (XPT2046) and SD card slot
 - planned: 2 round eye displays (GC9A01), I2C compass, 2 I2S mics, I2S speaker amp,
-  2 presence sensors and 3 buttons on an Adafruit FT232H (USB)
+  2 presence sensors and 3 buttons on an ESP32-C3 Super Mini (USB)
 
 Wiring: [doc/wiring.md](doc/wiring.md)
 
