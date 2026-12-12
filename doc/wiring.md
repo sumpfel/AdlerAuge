@@ -10,7 +10,6 @@ flowchart LR
 
     STEP["Stepper driver<br>28BYJ-48"]
     SERVO["Servo SG90"]
-    DHT["DHT11"]
     COMP["Compass GY-271"]
 
     SPI(["SPI3 bus<br>19 MOSI · 21 MISO · 23 SCK"])
@@ -23,16 +22,16 @@ flowchart LR
     I2S(["I2S0 bus<br>12 BCLK · 35 LRCK"])
     MIC1["Mic 1 INMP441<br>L/R to GND"]
     MIC2["Mic 2 INMP441<br>L/R to 3.3V"]
-    AMP["Amp MAX98357A"]
+    AMPL["Amp left MAX98357A<br>SD to 5V"]
+    AMPR["Amp right MAX98357A<br>SD via 470 kΩ to 5V"]
 
     ESP["<b>ESP32-C3 Super Mini</b>"]
-    P1["Presence sensor 1<br>LD2410C"]
-    P2["Presence sensor 2<br>LD2410C"]
+    PRES["Presence sensor<br>LD2460"]
+    DHT["DHT11"]
     BTN["Buttons 1-3"]
 
     PI ---|"11 · 32 · 13 · 15<br>IN1-IN4"| STEP
     PI ---|"7"| SERVO
-    PI ---|"22"| DHT
     PI ---|"3 SDA · 5 SCL"| COMP
     PI === SPI
     SPI ---|"24 CS · 29 DC<br>31 RESET · 33 LED"| SCREEN
@@ -43,10 +42,11 @@ flowchart LR
     PI === I2S
     I2S ---|"38 SD"| MIC1
     I2S ---|"38 SD"| MIC2
-    I2S ---|"40 DIN"| AMP
+    I2S ---|"40 DIN"| AMPL
+    I2S ---|"40 DIN"| AMPR
     PI ---|"USB cable"| ESP
-    ESP ---|"GPIO 0 · 1 (UART)"| P1
-    ESP ---|"GPIO 3 · 4 (UART)"| P2
+    ESP ---|"GPIO 0 · 1 (UART)"| PRES
+    ESP ---|"GPIO 3"| DHT
     ESP ---|"GPIO 5 · 6 · 7"| BTN
 ```
 
@@ -61,23 +61,23 @@ flowchart LR
 | compass SCL | 5 | 6 | GND |
 | servo signal | 7 | 8 | console TX (leave free) |
 | GND | 9 | 10 | console RX (leave free) |
-| stepper IN1 | 11 | 12 | I2S BCLK: mics + amp |
+| stepper IN1 | 11 | 12 | I2S BCLK: mics + amps |
 | stepper IN3 | 13 | 14 | GND |
 | stepper IN4 | 15 | 16 | SD_CS |
 | 3.3V | 17 | 18 | (avoid, high at boot) |
 | SPI MOSI: screen, touch, SD, eyes | 19 | 20 | GND |
-| SPI MISO: touch, SD | 21 | 22 | DHT11 DATA |
+| SPI MISO: touch, SD | 21 | 22 | **free** |
 | SPI SCK: screen, touch, SD, eyes | 23 | 24 | screen CS |
 | GND | 25 | 26 | SPI CS1 (taken) |
 | left eye CS | 27 | 28 | right eye CS |
 | DC: screen + eyes | 29 | 30 | GND |
 | screen RESET | 31 | 32 | stepper IN2 |
 | screen LED | 33 | 34 | GND |
-| I2S LRCK: mics + amp | 35 | 36 | touch T_IRQ |
+| I2S LRCK: mics + amps | 35 | 36 | touch T_IRQ |
 | touch T_CS | 37 | 38 | I2S DIN: mics |
-| GND | 39 | 40 | I2S DOUT: amp |
+| GND | 39 | 40 | I2S DOUT: amps |
 
-No pins left free. Extra inputs and outputs go on the ESP32-C3 (USB, below).
+Free: 22. More inputs and outputs go on the ESP32-C3 (USB, below).
 
 5V, 3.3V and GND are not fixed: see [Power](#power) at the bottom.
 
@@ -101,14 +101,6 @@ Plug the motor's white plug into the driver board, then:
 | orange (signal) | 7 |
 | red | 5V |
 | brown | GND |
-
-## Temperature/humidity sensor (DHT11)
-
-| DHT11 | Orange Pi pin |
-|---|---|
-| + (VCC) | 3.3V |
-| out (DATA) | 22 |
-| − | GND |
 
 ## Screen (3.5" TFT KMRTM35018-SPI, ILI9488)
 
@@ -181,7 +173,9 @@ Both mics share all wires except L/R:
 | SD | 38 |
 | L/R | mic 1: GND, mic 2: 3.3V |
 
-## Speaker (I2S amp, e.g. MAX98357A)
+## Speakers (2× I2S amp, e.g. MAX98357A, stereo)
+
+Both amps share all wires except SD, which picks the channel:
 
 | Amp | Orange Pi pin |
 |---|---|
@@ -190,29 +184,29 @@ Both mics share all wires except L/R:
 | BCLK | 12 (together with mic SCK) |
 | LRC | 35 (together with mic WS) |
 | DIN | 40 |
-| SD, GAIN | not connected |
+| SD | left amp: 5V, right amp: 470 kΩ resistor to 5V |
+| GAIN | not connected |
 
-## ESP32-C3 Super Mini (USB): presence sensors and buttons
+## ESP32-C3 Super Mini (USB): presence sensor, DHT11, buttons
 
 Plug the ESP32-C3 into a USB port of the Orange Pi (the hub is fine). These parts are
 wired to the ESP32-C3, not to the Orange Pi:
 
 | Part | ESP32-C3 pin |
 |---|---|
-| presence sensor 1 (e.g. HLK-LD2410C) TX | GPIO 0 |
-| presence sensor 1 RX | GPIO 1 |
-| presence sensor 2 TX | GPIO 3 |
-| presence sensor 2 RX | GPIO 4 |
-| presence sensors OUT | not connected |
+| presence sensor (HLK-LD2460) Tx2 | GPIO 0 |
+| presence sensor Rx2 | GPIO 1 |
+| presence sensor Tx1, Rx1, VDD33, IO pins | not connected |
+| DHT11 out (DATA) | GPIO 3 |
 | button 1 | GPIO 5 |
 | button 2 | GPIO 6 |
 | button 3 | GPIO 7 |
 
-Free for LEDs etc.: GPIO 10, 20, 21 (2, 8, 9 are boot pins: better leave them).
+Free for LEDs etc.: GPIO 4, 10, 20, 21 (2, 8, 9 are boot pins: better leave them).
 
 ## Notes
 
-- Power the DHT11 from 3.3V, not 5V: with 5V its DATA line puts 5V on pin 22.
+- Power the DHT11 from 3.3V, not 5V: with 5V its DATA line puts 5V on the ESP32's GPIO 3.
 - A bare DHT11 with 4 legs (no small board) needs a 10 kΩ resistor between VCC and DATA.
 - Leave the display's SDO (MISO) unconnected: it never lets go of the line and would
   disturb the touch and the SD card.
@@ -222,8 +216,11 @@ Free for LEDs etc.: GPIO 10, 20, 21 (2, 8, 9 are boot pins: better leave them).
 - Mount the compass on the turning plate, as far as you can from the stepper, servo and
   speaker (magnets).
 - Buttons: the other leg goes to GND. No resistor needed (the ESP32's pull-up is used).
-- If the Pi reboots when the motors move, power the motors from a separate 5V supply and
-  connect its GND to an Orange Pi GND pin.
+- Right amp: SD should measure 0.8–1.4 V. Above that it plays left, below 0.8 V both
+  channels mixed.
+- Don't connect the LD2460's VDD33 pin: it is powered from 5V.
+- If the Pi reboots when the motors move or the speakers are loud, feed the motors and
+  amps straight from the 5V supply, not through the Pi's pins (see Power).
 - `/boot/orangepiEnv.txt` needs `overlays=pwm0 i2c0 spi3-cs0-cs1-spidev` (pin 7, the
   compass, the screen and eyes). That is already set on this Pi.
 - Mics and speaker don't work yet: I2S0 still needs its own overlay (not written yet).
@@ -233,16 +230,20 @@ Free for LEDs etc.: GPIO 10, 20, 21 (2, 8, 9 are boot pins: better leave them).
 Use any pin of the right kind, or a breadboard rail fed from one.
 On the Orange Pi: 5V = 2, 4 · 3.3V = 1, 17 · GND = 6, 9, 14, 20, 25, 30, 34, 39.
 
+The Orange Pi can also be powered this way instead of USB-C: a regulated 5V supply
+(5 A or more for everything) on the 5V rail, the rail to pins 2 + 4, and GND to GND.
+Then never plug in USB-C power as well. Pins 2 + 4 have no fuse, so check + and − twice.
+
 5V:
 - stepper driver +
 - servo red
-- amp VIN
+- left amp VIN, SD
+- right amp VIN, 470 kΩ resistor to SD
 
 3.3V:
 - screen VCC
 - left eye VCC, RST
 - right eye VCC, RST
-- DHT11 +
 - compass VCC
 - mic 1 VDD
 - mic 2 VDD, L/R
@@ -250,18 +251,19 @@ On the Orange Pi: 5V = 2, 4 · 3.3V = 1, 17 · GND = 6, 9, 14, 20, 25, 30, 34, 3
 GND:
 - stepper driver −
 - servo brown
-- DHT11 −
 - screen GND
 - left eye GND
 - right eye GND
 - compass GND
 - mic 1 GND, L/R
 - mic 2 GND
-- amp GND
+- left amp GND
+- right amp GND
 
-On the ESP32-C3 (its own 5V and GND pins):
-- 5V: presence sensor 1 + 2 VCC
-- GND: presence sensor 1 + 2 GND, buttons 1–3
+On the ESP32-C3 (its own 5V, 3.3V and GND pins):
+- 5V: presence sensor 5V
+- 3.3V: DHT11 +
+- GND: presence sensor GND (both GND pins), DHT11 −, buttons 1–3
 
 ## Run
 
