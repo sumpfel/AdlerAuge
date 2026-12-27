@@ -30,8 +30,9 @@ Wiring: [doc/wiring.md](doc/wiring.md)
 
 ## Manual control
 
-Turn and tilt the camera with the arrow keys (or WASD). Temperature and humidity are
-shown below:
+Turn and tilt the camera with the arrow keys (or WASD). Left/Right starts turning without
+end, Space stops, +/- changes the speed. Temperature and humidity are shown below, read
+only while the camera is not turning:
 
 ```
 sudo .venv/bin/python src/manual_control.py           # on the Orange Pi

@@ -7,14 +7,17 @@
 
 Runs in any terminal, also over SSH. Keys:
 
-    Left/Right  or  A/D    turn (stepper)
+    Left/Right  or  A/D    start turning that way (stepper), no need to hold the key
+    Space                  stop turning
+    + / -                  turn faster / slower
     Up/Down     or  W/S    tilt (servo)
-    + / -                  bigger / smaller steps
+    . / ,                  bigger / smaller tilt steps
     C                      back to the start position / tilt center
-    Space                  release both motors / hold the servo again
+    R                      release both motors / hold the servo again
     Q or Esc               quit (motors are released)
 
 The stepper has no position sensor: wherever it stands at start is 0 degrees.
+It turns without end; C turns all the way back, also over several turns.
 
 Examples:
     sudo .venv/bin/python src/manual_control.py
@@ -38,9 +41,9 @@ from motors import Servo, Stepper
 from pins import DummyPin, GpioPin, PwmOutput, gpio_line
 from weather import DHT11, DummyDHT11, Reading, SensorError
 
-# (pan degrees, tilt microseconds) per key press
-STEP_LEVELS = ((0.5, 5), (1, 10), (2, 20), (5, 50), (15, 100))
-DEFAULT_LEVEL = 2
+PAN_SPEEDS = (1, 2, 5, 10, 15, 20, 30, 40, 50, 60, 70, 80, 90)  # deg/s, for + and -
+TILT_STEPS = (5, 10, 20, 50, 100)  # microseconds per key press
+DEFAULT_TILT_STEP = 2
 BAR_WIDTH = 31
 WEATHER_EVERY_S = 3.0    # how often to read the sensor
 WEATHER_STALE_S = 10.0   # show why readings fail once the last good one is this old
@@ -106,7 +109,7 @@ class ControlScreen:
         self.tilt = hw.tilt
         self.sensor = hw.sensor
         self.title = title
-        self.level = DEFAULT_LEVEL
+        self.tilt_step = DEFAULT_TILT_STEP  # index into TILT_STEPS
         self.weather: Reading | None = None   # last good reading
         self.weather_error: str | None = None  # why the last reading failed
         self.next_weather = 0.0
@@ -126,23 +129,33 @@ class ControlScreen:
 
     def handle_key(self, key: int) -> bool:
         """React to one key (-1 = none). Returns False to quit."""
-        pan_deg, tilt_us = STEP_LEVELS[self.level]
+        tilt_us = TILT_STEPS[self.tilt_step]
         if key in (curses.KEY_LEFT, ord("a"), ord("A")):
-            self.stepper.move(-pan_deg)
+            self.stepper.run(-1)
         elif key in (curses.KEY_RIGHT, ord("d"), ord("D")):
-            self.stepper.move(pan_deg)
+            self.stepper.run(1)
         elif key in (curses.KEY_UP, ord("w"), ord("W")):
             self.tilt.move(tilt_us)
         elif key in (curses.KEY_DOWN, ord("s"), ord("S")):
             self.tilt.move(-tilt_us)
         elif key in (ord("+"), ord("=")):
-            self.level = min(self.level + 1, len(STEP_LEVELS) - 1)
+            faster = [v for v in PAN_SPEEDS if v > self.stepper.max_speed_dps]
+            if faster:
+                self.stepper.set_speed(faster[0])
         elif key in (ord("-"), ord("_")):
-            self.level = max(self.level - 1, 0)
+            slower = [v for v in PAN_SPEEDS if v < self.stepper.max_speed_dps]
+            if slower:
+                self.stepper.set_speed(slower[-1])
+        elif key == ord("."):
+            self.tilt_step = min(self.tilt_step + 1, len(TILT_STEPS) - 1)
+        elif key == ord(","):
+            self.tilt_step = max(self.tilt_step - 1, 0)
         elif key in (ord("c"), ord("C")):
             self.stepper.goto(0)
             self.tilt.goto(self.tilt.center_us)
         elif key == ord(" "):
+            self.stepper.stop()
+        elif key in (ord("r"), ord("R")):
             if self.tilt.holding or self.stepper.energized or self.stepper.moving:
                 self.stepper.release()
                 self.tilt.release()
@@ -184,7 +197,6 @@ class ControlScreen:
 
     def draw(self) -> None:
         stepper, tilt, scr = self.stepper, self.tilt, self.scr
-        pan_deg, tilt_us = STEP_LEVELS[self.level]
         limit = stepper.limit_deg or 180
         shown = stepper.angle if stepper.limit_deg else (stepper.angle + 180) % 360 - 180
         if stepper.moving:
@@ -202,10 +214,12 @@ class ControlScreen:
                        f"  {tilt.pulse_us:5.0f} us   {tilt_state}")
         put(scr, 4, 0, f"weather {self.weather_text()}")
         put(scr, 5, 8, self.weather_problem() or "")
-        put(scr, 6, 0, f"step: {pan_deg:g} deg / {tilt_us} us     pan max {stepper.max_speed_dps:g}"
-                       f" deg/s, {'half' if stepper.half_step else 'full'} steps")
-        put(scr, 8, 0, "Left/Right or A/D: turn       Up/Down or W/S: tilt", curses.A_DIM)
-        put(scr, 9, 0, "+/-: step size   C: center   Space: release/hold   Q: quit", curses.A_DIM)
+        put(scr, 6, 0, f"pan speed: {stepper.max_speed_dps:g} deg/s,"
+                       f" {'half' if stepper.half_step else 'full'} steps"
+                       f"     tilt step: {TILT_STEPS[self.tilt_step]} us")
+        put(scr, 8, 0, "Left/Right or A/D: start turning   Space: stop   +/-: speed", curses.A_DIM)
+        put(scr, 9, 0, "Up/Down or W/S: tilt   ,/.: tilt step", curses.A_DIM)
+        put(scr, 10, 0, "C: center   R: release/hold   Q: quit", curses.A_DIM)
         scr.refresh()
 
 
@@ -237,8 +251,9 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     g = p.add_argument_group("pan: 28BYJ-48 stepper")
     g.add_argument("--stepper-pins", type=pin_list, default="11,32,13,15", metavar="IN1,IN2,IN3,IN4",
                    help="header pins (or GPIO names like PB0) wired to the ULN2003 inputs")
-    g.add_argument("--pan-speed", type=float, default=60.0, help="top speed in degrees per second")
-    g.add_argument("--pan-limit", type=float, default=180.0,
+    g.add_argument("--pan-speed", type=float, default=60.0,
+                   help="speed at start in degrees per second (+/- changes it)")
+    g.add_argument("--pan-limit", type=float, default=0.0,
                    help="turn at most this far from the start position, both ways (0 = no limit)")
     g.add_argument("--gear-ratio", type=float, default=64.0,
                    help="stepper gearbox ratio (many 28BYJ-48 are really 63.684)")
