@@ -1,0 +1,59 @@
+/dts-v1/;
+/plugin/;
+
+/*
+ * I2S0 as sound card "sndi2s0": pin 12 BCLK, 35 LRCK, 38 DIN (mics), 40 DOUT (amps).
+ * 2 slots of 32 bits (64 BCLK per frame), because the INMP441 needs that.
+ */
+/ {
+	fragment@0 {
+		target = <&i2s0_plat>;
+		__overlay__ {
+			/* without i2s0_pins_a: MCLK is PB4 = pin 7, the servo */
+			pinctrl-0 = <&i2s0_pins_b &i2s0_pins_c &i2s0_pins_d &i2s0_pins_e>;
+			status = "okay";
+		};
+	};
+
+	/* the pins' sleep state: also leave the servo pin alone */
+	fragment@1 {
+		target = <&i2s0_pins_f>;
+		__overlay__ {
+			pins = "PB5", "PB6", "PB7", "PB8";
+		};
+	};
+
+	/* the stock card expects an AC101 codec chip, which is not there */
+	fragment@2 {
+		target = <&i2s0_mach>;
+		__overlay__ {
+			status = "disabled";
+		};
+	};
+
+	fragment@3 {
+		target-path = "/soc@3000000";
+		__overlay__ {
+			adlerauge_i2s0_mach {
+				compatible = "allwinner,sunxi-snd-mach";
+				soundcard-mach,name = "sndi2s0";
+				soundcard-mach,format = "i2s";
+				soundcard-mach,slot-num = <2>;
+				soundcard-mach,slot-width = <32>;
+				soundcard-mach,bitclock-master = <&adlerauge_i2s0_cpu>;
+				soundcard-mach,frame-master = <&adlerauge_i2s0_cpu>;
+				status = "okay";
+
+				adlerauge_i2s0_cpu: soundcard-mach,cpu {
+					sound-dai = <&i2s0_plat>;
+					soundcard-mach,pll-fs = <1>;
+					soundcard-mach,mclk-fs = <0>;
+				};
+
+				/* empty: mics and amps need no codec driver */
+				soundcard-mach,codec {
+				};
+			};
+		};
+	};
+};

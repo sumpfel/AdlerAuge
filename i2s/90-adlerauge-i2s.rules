@@ -1,0 +1,2 @@
+# adlerauge-i2s.pa loads this card with a fixed format, so PulseAudio must not add it again
+SUBSYSTEM=="sound", KERNEL=="card*", ATTR{id}=="sndi2s0", ENV{PULSE_IGNORE}="1"

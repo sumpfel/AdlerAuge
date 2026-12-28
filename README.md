@@ -53,6 +53,21 @@ sudo .venv/bin/python src/touch_calibrate.py           # calibrate the touch, th
 The mirror steps aside while another program uses the screen and comes back after it.
 On the desktop the touch works as mouse: tap to click, drag to drag.
 
+## Sound
+
+The I2S amps and mics are a normal sound card (`I2S-Speakers`, `I2S-Mics`) for all programs.
+
+```
+sudo i2s/install.sh                             # once on the Orange Pi, then reboot
+.venv/bin/python src/play_song.py               # built-in song, without sudo
+.venv/bin/python src/play_song.py song.mp3      # your own file, --volume 0-100
+.venv/bin/python src/play_song.py --sides       # left speaker, then right speaker
+.venv/bin/python src/play_song.py --mics        # record 5 s and play it back
+pactl set-default-sink HDMI-Playback            # sound on HDMI, back with i2s-speakers
+```
+
+`sudo i2s/install.sh --uninstall` removes it again.
+
 ## Code
 
 ```
@@ -61,6 +76,7 @@ src/
 ├── system_monitor.py   system state on the screen (run this)
 ├── screen_mirror.py    HDMI picture on the screen (run this, or as a service)
 ├── touch_calibrate.py  calibrate and try the touch (run this)
+├── play_song.py        test the speakers and mics (run this, without sudo)
 ├── pins/               Orange Pi pins: gpio.py, pwm.py, dummy.py (no hardware)
 ├── motors/             stepper.py (pan) and servo.py (tilt)
 ├── weather/            dht11.py: temperature and humidity

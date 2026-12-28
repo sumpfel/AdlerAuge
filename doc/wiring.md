@@ -223,7 +223,7 @@ Free for LEDs etc.: GPIO 4, 10, 20, 21 (2, 8, 9 are boot pins: better leave them
   amps straight from the 5V supply, not through the Pi's pins (see Power).
 - `/boot/orangepiEnv.txt` needs `overlays=pwm0 i2c0 spi3-cs0-cs1-spidev` (pin 7, the
   compass, the screen and eyes). That is already set on this Pi.
-- Mics and speaker don't work yet: I2S0 still needs its own overlay (not written yet).
+- Mics and speakers need the I2S sound card: `sudo i2s/install.sh`, then reboot (once).
 
 ## Power
 
@@ -272,4 +272,5 @@ sudo .venv/bin/python src/manual_control.py
 sudo .venv/bin/python src/system_monitor.py
 sudo .venv/bin/python src/screen_mirror.py --install   # HDMI picture on the screen, at boot
 sudo .venv/bin/python src/touch_calibrate.py           # once, after wiring the touch
+.venv/bin/python src/play_song.py                      # speakers and mics, without sudo
 ```
