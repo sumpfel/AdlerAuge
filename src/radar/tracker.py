@@ -27,7 +27,7 @@ class Tracker:
 
     def state(self) -> dict:
         """Sensors with their frames per second, and targets, the nearest first.
-        angle: degrees from straight ahead, positive to the right."""
+        angle: degrees from straight ahead, positive to the right. age: seconds."""
         now = time.monotonic()
         sensors, targets = [], []
         with self._lock:
@@ -38,7 +38,8 @@ class Tracker:
                 if times and now - times[-1] < FRESH_S:
                     targets += [{"sensor": sensor.name, "x": round(x, 3), "y": round(y, 3),
                                  "distance": round(math.hypot(x, y), 2),
-                                 "angle": round(math.degrees(math.atan2(x, y)), 1)}
+                                 "angle": round(math.degrees(math.atan2(x, y)), 1),
+                                 "age": round(now - times[-1], 3)}
                                 for x, y in self._targets[i]]
             error = self._error
         targets.sort(key=lambda t: t["distance"])
