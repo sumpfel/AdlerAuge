@@ -26,7 +26,9 @@ flowchart LR
     AMPR["Amp right MAX98357A<br>SD via 470 kΩ to 5V"]
 
     ESP["<b>ESP32-C3 Super Mini</b>"]
-    PRES["Presence sensor<br>LD2460"]
+    PRES["Front radar<br>LD2460"]
+    RADR["Right radar<br>LD2450"]
+    RADL["Left radar<br>LD2450"]
     DHT["DHT11"]
     BTN["Buttons 1-3"]
 
@@ -46,6 +48,8 @@ flowchart LR
     I2S ---|"40 DIN"| AMPR
     PI ---|"USB cable"| ESP
     ESP ---|"GPIO 0 · 1 (UART)"| PRES
+    ESP ---|"GPIO 4"| RADR
+    ESP ---|"GPIO 10"| RADL
     ESP ---|"GPIO 3"| DHT
     ESP ---|"GPIO 5 · 6 · 7"| BTN
 ```
@@ -187,22 +191,25 @@ Both amps share all wires except SD, which picks the channel:
 | SD | left amp: 5V, right amp: 470 kΩ resistor to 5V |
 | GAIN | not connected |
 
-## ESP32-C3 Super Mini (USB): presence sensor, DHT11, buttons
+## ESP32-C3 Super Mini (USB): radars, DHT11, buttons
 
 Plug the ESP32-C3 into a USB port of the Orange Pi (the hub is fine). These parts are
 wired to the ESP32-C3, not to the Orange Pi:
 
 | Part | ESP32-C3 pin |
 |---|---|
-| presence sensor (HLK-LD2460) Tx2 | GPIO 0 |
-| presence sensor Rx2 | GPIO 1 |
-| presence sensor Tx1, Rx1, VDD33, IO pins | not connected |
+| front radar (HLK-LD2460) Tx2 | GPIO 0 |
+| front radar Rx2 | GPIO 1 |
+| front radar Tx1, Rx1, VDD33, IO pins | not connected |
+| right radar (HLK-LD2450, upside down) TX | GPIO 4 |
+| left radar (HLK-LD2450) TX | GPIO 10 |
+| right and left radar RX | not connected |
 | DHT11 out (DATA) | GPIO 3 |
 | button 1 | GPIO 5 |
 | button 2 | GPIO 6 |
 | button 3 | GPIO 7 |
 
-Free for LEDs etc.: GPIO 4, 10, 20, 21 (2, 8, 9 are boot pins: better leave them).
+Free for LEDs etc.: GPIO 20, 21 (2, 8, 9 are boot pins: better leave them).
 
 ## Notes
 
@@ -261,9 +268,9 @@ GND:
 - right amp GND
 
 On the ESP32-C3 (its own 5V, 3.3V and GND pins):
-- 5V: presence sensor 5V
+- 5V: all 3 radars (about 0.5 A together: if the ESP32 resets, feed them from the 5V rail)
 - 3.3V: DHT11 +
-- GND: presence sensor GND (both GND pins), DHT11 −, buttons 1–3
+- GND: front radar GND (both GND pins), right and left radar GND, DHT11 −, buttons 1–3
 
 ## Run
 
