@@ -51,6 +51,17 @@ sudo .venv/bin/python src/touch_calibrate.py           # calibrate the touch, th
 The mirror steps aside while another program uses the screen and comes back after it.
 On the desktop the touch works as mouse: tap to click, drag to drag.
 
+## Radar
+
+```
+sudo .venv/bin/python src/radar_web.py --install      # website, starts at boot (--uninstall)
+sudo .venv/bin/python src/follow_person.py            # keep turning to the nearest person
+.venv/bin/python src/follow_person.py --dummy         # only say what it would do
+.venv/bin/python src/radar_config.py                  # range and angle of each radar (--help)
+```
+
+Website: `http://<address of the Orange Pi>:8080`, open to everyone in the same network.
+
 ## Sound
 
 The I2S amps and mics are a normal sound card (`I2S-Speakers`, `I2S-Mics`) for all programs.
@@ -73,11 +84,15 @@ src/
 ├── manual_control.py   keyboard control (run this)
 ├── system_monitor.py   system state on the screen (run this)
 ├── screen_mirror.py    HDMI picture on the screen (run this, or as a service)
+├── radar_web.py        website that shows what the radars see (run this, or as a service)
+├── follow_person.py    turn to the nearest person (run this)
+├── radar_config.py     range and angle of the radars (run this)
 ├── touch_calibrate.py  calibrate and try the touch (run this)
 ├── play_song.py        test the speakers and mics (run this, without sudo)
 ├── pins/               Orange Pi pins: gpio.py, pwm.py, dummy.py (no hardware)
 ├── motors/             stepper.py (pan) and servo.py (tilt)
 ├── display/            screen.py (ILI9488), touch.py (XPT2046), sdcard.py (SD card), spi.py, sharing.py
+├── radar/              radars on the ESP32-C3: frames, mounting, website page
 ├── hdmi/               x11.py (desktop: screenshot, mouse), console.py (text console)
 └── sysinfo/            stats.py: CPU, RAM, storage, temperatures, GPU, fan, network
 ```

@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AdlerAuge Radar</title>
+<style>
+  body { margin: 0; background: #0b0f14; color: #e8ecf0; font: 15px system-ui, sans-serif;
+         display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; }
+  canvas { width: min(100vw, 100vh); height: min(100vw, 100vh); }
+  aside { min-width: 250px; padding: 16px; }
+  h1 { font-size: 18px; margin: 0 0 12px; }
+  h2 { font-size: 13px; color: #8a97a5; margin: 18px 0 6px; }
+  table { border-spacing: 0; font-variant-numeric: tabular-nums; }
+  td { padding: 3px 14px 3px 0; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 5px; margin-right: 8px; }
+  .off { color: #8a97a5; }
+  #error { color: #ff6b5e; min-height: 1.3em; }
+</style>
+<canvas id="map"></canvas>
+<aside>
+  <h1>AdlerAuge Radar</h1>
+  <div id="error"></div>
+  <h2>Sensors</h2><table id="sensors"></table>
+  <h2>People, nearest first</h2><table id="targets"></table>
+</aside>
+<script>
+const RANGE = 6, FOV = 60;  // metres, degrees to each side
+const COLORS = { front: "#ff6b5e", right: "#4cd07d", left: "#5aa9ff" };
+const $ = id => document.getElementById(id);
+const canvas = $("map"), c = canvas.getContext("2d");
+let state = { sensors: [], targets: [], error: null };
+
+function draw() {
+  const size = canvas.clientWidth, ratio = devicePixelRatio || 1;
+  canvas.width = canvas.height = size * ratio;
+  c.scale(ratio, ratio);
+  const mid = size / 2, scale = (mid - 14) / RANGE;
+  const rad = deg => (deg - 90) * Math.PI / 180;  // 0 = up, clockwise
+  c.font = "12px system-ui, sans-serif";
+
+  for (const s of state.sensors) {
+    c.beginPath(); c.moveTo(mid, mid);
+    c.arc(mid, mid, RANGE * scale, rad(s.yaw - FOV), rad(s.yaw + FOV)); c.closePath();
+    c.fillStyle = s.hz ? COLORS[s.name] + "1c" : "#ffffff08"; c.fill();
+    c.strokeStyle = "#2b3643"; c.stroke();
+  }
+  for (let r = 1; r <= RANGE; r++) {
+    c.beginPath(); c.arc(mid, mid, r * scale, 0, 7);
+    c.strokeStyle = "#2b3643"; c.stroke();
+    c.fillStyle = "#8a97a5"; c.fillText(r + " m", mid + 4, mid - r * scale + 14);
+  }
+  c.fillStyle = "#e8ecf0";  // the figure, pointing forward
+  c.beginPath(); c.moveTo(mid, mid - 11); c.lineTo(mid + 8, mid + 8); c.lineTo(mid - 8, mid + 8); c.fill();
+
+  state.targets.forEach((t, i) => {
+    const x = mid + t.x * scale, y = mid - t.y * scale;
+    if (i === 0) {
+      c.strokeStyle = "#e8ecf0"; c.lineWidth = 2;
+      c.beginPath(); c.moveTo(mid, mid); c.lineTo(x, y); c.stroke();
+      c.beginPath(); c.arc(x, y, 14, 0, 7); c.stroke(); c.lineWidth = 1;
+    }
+    c.fillStyle = COLORS[t.sensor];
+    c.beginPath(); c.arc(x, y, 9, 0, 7); c.fill();
+  });
+}
+
+function rows(table, list) {
+  table.replaceChildren(...list.map(([color, off, ...cells]) => {
+    const tr = document.createElement("tr");
+    if (off) tr.className = "off";
+    cells.forEach((text, i) => {
+      const td = tr.insertCell();
+      if (i === 0) {
+        const dot = document.createElement("span");
+        dot.className = "dot"; dot.style.background = off ? "#445" : color; td.append(dot);
+      }
+      td.append(text);
+    });
+    return tr;
+  }));
+}
+
+function side(angle) {
+  const a = Math.round(Math.abs(angle));
+  return a === 0 ? "ahead" : a + "° " + (angle > 0 ? "right" : "left");
+}
+
+function show() {
+  $("error").textContent = state.error || "";
+  rows($("sensors"), state.sensors.map(s => [COLORS[s.name], !s.hz, s.name, s.hz ? s.hz + " Hz" : "no data"]));
+  rows($("targets"), state.targets.length
+    ? state.targets.map(t => [COLORS[t.sensor], false, t.distance.toFixed(1) + " m", side(t.angle)])
+    : [["", true, "nobody"]]);
+  draw();
+}
+
+const events = new EventSource("events");
+events.onmessage = e => { state = JSON.parse(e.data); show(); };
+events.onerror = () => {
+  state = { sensors: state.sensors.map(s => ({ ...s, hz: 0 })), targets: [], error: "no connection to the Orange Pi" };
+  show();
+};
+addEventListener("resize", draw);
+show();
+</script>
+</html>
