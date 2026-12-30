@@ -48,8 +48,8 @@ flowchart LR
     I2S ---|"40 DIN"| AMPR
     PI ---|"USB cable"| ESP
     ESP ---|"GPIO 0 · 1 (UART)"| PRES
-    ESP ---|"GPIO 4"| RADR
-    ESP ---|"GPIO 10"| RADL
+    ESP ---|"GPIO 4 · 20 (UART)"| RADR
+    ESP ---|"GPIO 10 · 21 (UART)"| RADL
     ESP ---|"GPIO 3"| DHT
     ESP ---|"GPIO 5 · 6 · 7"| BTN
 ```
@@ -202,14 +202,15 @@ wired to the ESP32-C3, not to the Orange Pi:
 | front radar Rx2 | GPIO 1 |
 | front radar Tx1, Rx1, VDD33, IO pins | not connected |
 | right radar (HLK-LD2450, upside down) TX | GPIO 4 |
+| right radar RX | GPIO 20 |
 | left radar (HLK-LD2450) TX | GPIO 10 |
-| right and left radar RX | not connected |
+| left radar RX | GPIO 21 |
 | DHT11 out (DATA) | GPIO 3 |
 | button 1 | GPIO 5 |
 | button 2 | GPIO 6 |
 | button 3 | GPIO 7 |
 
-Free for LEDs etc.: GPIO 20, 21 (2, 8, 9 are boot pins: better leave them).
+No free pins left (2, 8, 9 are boot pins: better leave them).
 
 ## Notes
 
