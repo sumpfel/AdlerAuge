@@ -20,19 +20,17 @@ cd AdlerAuge
 - Orange Pi Zero 3W
 - pan: 28BYJ-48 stepper motor (5 V) on a stepper driver board
 - tilt: Tower Pro SG90 micro servo
-- weather: DHT11 temperature and humidity sensor
 - screen: 3.5" TFT KMRTM35018-SPI (ILI9488, 480x320) with touch (XPT2046) and SD card slot
 - planned: 2 round eye displays (GC9A01), I2C compass, 2 I2S mics, 2 I2S speaker amps
   (stereo), and on an ESP32-C3 Super Mini (USB): 3 radars (LD2460, 2x LD2450),
-  DHT11, 3 buttons
+  3 buttons
 
 Wiring: [doc/wiring.md](doc/wiring.md)
 
 ## Manual control
 
 Turn and tilt the camera with the arrow keys (or WASD). Left/Right starts turning without
-end, Space stops, +/- changes the speed. Temperature and humidity are shown below, read
-only while the camera is not turning:
+end, Space stops, +/- changes the speed:
 
 ```
 sudo .venv/bin/python src/manual_control.py           # on the Orange Pi
@@ -43,7 +41,7 @@ sudo .venv/bin/python src/manual_control.py           # on the Orange Pi
 ## Screen
 
 ```
-sudo .venv/bin/python src/system_monitor.py            # CPU, RAM, SD card, GPU, heat, weather
+sudo .venv/bin/python src/system_monitor.py            # CPU, RAM, SD card, GPU, heat
 .venv/bin/python src/system_monitor.py --dummy         # anywhere: writes the picture to a PNG
 sudo .venv/bin/python src/screen_mirror.py --install   # show the HDMI picture, starts at boot
 sudo .venv/bin/python src/screen_mirror.py --uninstall
@@ -79,7 +77,6 @@ src/
 ├── play_song.py        test the speakers and mics (run this, without sudo)
 ├── pins/               Orange Pi pins: gpio.py, pwm.py, dummy.py (no hardware)
 ├── motors/             stepper.py (pan) and servo.py (tilt)
-├── weather/            dht11.py: temperature and humidity
 ├── display/            screen.py (ILI9488), touch.py (XPT2046), sdcard.py (SD card), spi.py, sharing.py
 ├── hdmi/               x11.py (desktop: screenshot, mouse), console.py (text console)
 └── sysinfo/            stats.py: CPU, RAM, storage, temperatures, GPU, fan, network
@@ -87,4 +84,4 @@ src/
 
 Programs are files in `src/`, libraries are folders (packages).
 
-The bird tracker can import `motors`, `weather` and `display` the same way `manual_control.py` does.
+The bird tracker can import `motors` and `display` the same way `manual_control.py` does.

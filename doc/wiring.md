@@ -29,7 +29,6 @@ flowchart LR
     PRES["Front radar<br>LD2460"]
     RADR["Right radar<br>LD2450"]
     RADL["Left radar<br>LD2450"]
-    DHT["DHT11"]
     BTN["Buttons 1-3"]
 
     PI ---|"11 · 32 · 13 · 15<br>IN1-IN4"| STEP
@@ -48,9 +47,8 @@ flowchart LR
     I2S ---|"40 DIN"| AMPR
     PI ---|"USB cable"| ESP
     ESP ---|"GPIO 0 · 1 (UART)"| PRES
-    ESP ---|"GPIO 4 · 20 (UART)"| RADR
-    ESP ---|"GPIO 10 · 21 (UART)"| RADL
-    ESP ---|"GPIO 3"| DHT
+    ESP ---|"GPIO 4 · 3 (UART)"| RADR
+    ESP ---|"GPIO 20 · 21 (UART)"| RADL
     ESP ---|"GPIO 5 · 6 · 7"| BTN
 ```
 
@@ -191,7 +189,7 @@ Both amps share all wires except SD, which picks the channel:
 | SD | left amp: 5V, right amp: 470 kΩ resistor to 5V |
 | GAIN | not connected |
 
-## ESP32-C3 Super Mini (USB): radars, DHT11, buttons
+## ESP32-C3 Super Mini (USB): radars, buttons
 
 Plug the ESP32-C3 into a USB port of the Orange Pi (the hub is fine). These parts are
 wired to the ESP32-C3, not to the Orange Pi:
@@ -202,20 +200,17 @@ wired to the ESP32-C3, not to the Orange Pi:
 | front radar Rx2 | GPIO 1 |
 | front radar Tx1, Rx1, VDD33, IO pins | not connected |
 | right radar (HLK-LD2450, upside down) TX | GPIO 4 |
-| right radar RX | GPIO 20 |
-| left radar (HLK-LD2450) TX | GPIO 10 |
+| right radar RX | GPIO 3 |
+| left radar (HLK-LD2450) TX | GPIO 20 |
 | left radar RX | GPIO 21 |
-| DHT11 out (DATA) | GPIO 3 |
 | button 1 | GPIO 5 |
 | button 2 | GPIO 6 |
 | button 3 | GPIO 7 |
 
-No free pins left (2, 8, 9 are boot pins: better leave them).
+Free: GPIO 10 (2, 8, 9 are boot pins: better leave them).
 
 ## Notes
 
-- Power the DHT11 from 3.3V, not 5V: with 5V its DATA line puts 5V on the ESP32's GPIO 3.
-- A bare DHT11 with 4 legs (no small board) needs a 10 kΩ resistor between VCC and DATA.
 - Leave the display's SDO (MISO) unconnected: it never lets go of the line and would
   disturb the touch and the SD card.
 - LED goes through a transistor on the module. If yours has none, put LED on 3.3V and
@@ -268,10 +263,9 @@ GND:
 - left amp GND
 - right amp GND
 
-On the ESP32-C3 (its own 5V, 3.3V and GND pins):
+On the ESP32-C3 (its own 5V and GND pins):
 - 5V: all 3 radars (about 0.5 A together: if the ESP32 resets, feed them from the 5V rail)
-- 3.3V: DHT11 +
-- GND: front radar GND (both GND pins), right and left radar GND, DHT11 −, buttons 1–3
+- GND: front radar GND (both GND pins), right and left radar GND, buttons 1–3
 
 ## Run
 

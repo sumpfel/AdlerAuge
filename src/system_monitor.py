@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Show the state of the Orange Pi on the 3.5" TFT, updated every second:
-CPU, RAM, SD card, GPU, temperatures, and the weather from the DHT11.
+CPU, RAM, SD card, GPU and temperatures.
 
 While it runs it has the screen. The HDMI mirror (screen_mirror.py) steps aside and
 comes back when this program ends.
 
 Examples:
     sudo .venv/bin/python src/system_monitor.py
-    sudo .venv/bin/python src/system_monitor.py --rotate 270 --no-sensor
+    sudo .venv/bin/python src/system_monitor.py --rotate 270
     .venv/bin/python src/system_monitor.py --dummy     # no hardware, writes the picture to a PNG
 
 Wiring: doc/wiring.md
@@ -25,12 +25,8 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 from display import DummyScreen, ScreenBusy, add_screen_arguments, screen_from_args
-from pins import gpio_line
 from sysinfo import SystemStats, Usage
-from weather import DHT11, DummyDHT11, Reading, SensorError
 
-WEATHER_EVERY_S = 3.0
-WEATHER_STALE_S = 10.0  # show why readings fail once the last good one is this old
 DUMMY_PNG = "/tmp/adlerauge-screen.png"
 
 BACKGROUND = (11, 15, 20)
@@ -68,35 +64,8 @@ def duration(seconds: float) -> str:
     return f"{hours} h {minutes} min" if hours else f"{minutes} min"
 
 
-class Weather:
-    """The DHT11, read every few seconds. Keeps the last good reading."""
-
-    def __init__(self, sensor: DHT11 | DummyDHT11 | None, error: str | None = None):
-        self.sensor = sensor
-        self.reading: Reading | None = None
-        self.error = error
-        self._next = 0.0
-
-    def update(self) -> None:
-        now = time.monotonic()
-        if self.sensor is None or now < self._next:
-            return
-        self._next = now + WEATHER_EVERY_S
-        try:
-            self.reading = self.sensor.read()
-            self.error = None
-        except SensorError as exc:
-            self.error = str(exc)
-
-    def problem(self) -> str | None:
-        """Why readings fail, once it matters: a single failed reading is normal."""
-        if self.reading is not None and time.monotonic() - self.reading.time < WEATHER_STALE_S:
-            return None
-        return self.error
-
-
 class Dashboard:
-    """Draws the 480x320 picture: a header and six tiles."""
+    """Draws the 480x320 picture: a header and five tiles."""
 
     def __init__(self, size: tuple[int, int]):
         self.size = size
@@ -108,7 +77,7 @@ class Dashboard:
         self.f_value = font(13, bold=True)
         self.hostname = socket.gethostname()
 
-    def draw(self, stats: SystemStats, weather: Weather) -> Image.Image:
+    def draw(self, stats: SystemStats) -> Image.Image:
         img = Image.new("RGB", self.size, BACKGROUND)
         d = ImageDraw.Draw(img)
         width = self.size[0]
@@ -125,8 +94,7 @@ class Dashboard:
         self.usage(d, cols[2], 32, col_w, 140, "SD CARD", stats.disk,
                    f"{gb(stats.disk.total - stats.disk.used)} GB free")
         self.gpu(d, cols[0], 178, col_w, 136, stats)
-        self.heat(d, cols[1], 178, col_w, 136, stats)
-        self.weather(d, cols[2], 178, col_w, 136, weather)
+        self.heat(d, cols[1], 178, 2 * col_w + gap, 136, stats)
         return img
 
     def tile(self, d, x, y, w, h, title, note=""):
@@ -201,64 +169,19 @@ class Dashboard:
             d.text((x + w - 10, row), f"{temp:.0f} °C", font=self.f_value,
                    fill=level_color(temp, 60, 75), anchor="ra")
 
-    def weather(self, d, x, y, w, h, weather: Weather):
-        self.tile(d, x, y, w, h, "WEATHER")
-        reading = weather.reading
-        if reading is None:
-            d.text((x + 10, y + 26), "--", font=self.f_big, fill=DIM)
-        else:
-            d.text((x + 10, y + 26), f"{reading.temperature_c:.0f}°C", font=self.f_big, fill=TEXT)
-            d.text((x + 10, y + 70), f"{reading.humidity_pct:.0f} % humidity", font=self.f_text,
-                   fill=TEXT)
-        problem = weather.problem()
-        if weather.sensor is None and problem is None:
-            lines = ["sensor off"]
-        elif problem:
-            lines = wrap(problem, d, self.f_small, w - 20)[:3]
-        elif reading is not None:
-            lines = [f"DHT11, {time.monotonic() - reading.time:.0f} s ago"]
-        else:
-            lines = ["no reading yet"]
-        for i, line in enumerate(lines):
-            d.text((x + 10, y + 96 + 14 * i), line, font=self.f_small, fill=DIM)
-
-
-def wrap(text: str, d: ImageDraw.ImageDraw, fnt, width: int) -> list[str]:
-    lines, line = [], ""
-    for word in text.split():
-        candidate = f"{line} {word}".strip()
-        if d.textlength(candidate, font=fnt) <= width or not line:
-            line = candidate
-        else:
-            lines.append(line)
-            line = word
-    return lines + [line] if line else lines
-
 
 # -------------------------------------------------------------------------------- main
 
 
-def gpio_pin(text: str) -> str:
-    try:
-        gpio_line(text)
-    except ValueError as exc:
-        raise argparse.ArgumentTypeError(str(exc)) from exc
-    return text
-
-
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p = argparse.ArgumentParser(
-        description="Show CPU, RAM, SD card, GPU, temperatures and weather on the TFT.",
+        description="Show CPU, RAM, SD card, GPU and temperatures on the TFT.",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
     p.add_argument("--dummy", nargs="?", const=DUMMY_PNG, metavar="PNG",
                    help=f"no hardware: write the picture to this file (default {DUMMY_PNG})")
     p.add_argument("--interval", type=float, default=1.0, help="seconds between updates")
     add_screen_arguments(p)
-    g = p.add_argument_group("weather: DHT11 sensor")
-    g.add_argument("--sensor-pin", type=gpio_pin, default="22",
-                   help="header pin (or GPIO name) wired to the sensor's DATA")
-    g.add_argument("--no-sensor", action="store_true", help="run without the sensor")
     args = p.parse_args(argv)
     if not 0.2 <= args.interval <= 60:
         p.error("--interval must be 0.2-60 seconds")
@@ -279,19 +202,6 @@ def explain_error(exc: BaseException) -> str:
     return str(exc)
 
 
-def open_sensor(args: argparse.Namespace, stack: contextlib.ExitStack) -> Weather:
-    if args.no_sensor:
-        return Weather(None)
-    if args.dummy:
-        return Weather(DummyDHT11())
-    try:
-        sensor = DHT11(args.sensor_pin)
-    except OSError as exc:  # e.g. manual_control.py has the pin: show it, keep running
-        return Weather(None, f"sensor: {exc}")
-    stack.callback(sensor.close)
-    return Weather(sensor)
-
-
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     for sig in (signal.SIGTERM, signal.SIGHUP):
@@ -303,7 +213,6 @@ def main(argv: list[str] | None = None) -> int:
                 screen = DummyScreen(args.rotate, save_to=args.dummy)
             else:
                 screen = stack.enter_context(screen_from_args(args, name="system_monitor"))
-            weather = open_sensor(args, stack)
         except (OSError, ScreenBusy, ImportError, ValueError) as exc:
             print(f"error: cannot start: {explain_error(exc)}", file=sys.stderr)
             return 1
@@ -315,8 +224,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             while True:
                 stats.update()
-                weather.update()
-                screen.show(dashboard.draw(stats, weather))
+                screen.show(dashboard.draw(stats))
                 time.sleep(args.interval - time.time() % args.interval)  # on the second
         except KeyboardInterrupt:
             pass
