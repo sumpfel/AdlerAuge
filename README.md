@@ -55,7 +55,7 @@ On the desktop the touch works as mouse: tap to click, drag to drag.
 
 ```
 sudo .venv/bin/python src/radar_web.py --install      # website, starts at boot (--uninstall)
-sudo .venv/bin/python src/follow_person.py            # keep turning to the nearest person
+sudo .venv/bin/python src/follow_person.py            # follow whoever is in front, else the nearest
 .venv/bin/python src/follow_person.py --dummy         # only say what it would do
 .venv/bin/python src/radar_config.py                  # range and angle of each radar (--help)
 ```
@@ -85,7 +85,7 @@ src/
 ├── system_monitor.py   system state on the screen (run this)
 ├── screen_mirror.py    HDMI picture on the screen (run this, or as a service)
 ├── radar_web.py        website that shows what the radars see (run this, or as a service)
-├── follow_person.py    turn to the nearest person (run this)
+├── follow_person.py    turn to a person (run this)
 ├── radar_config.py     range and angle of the radars (run this)
 ├── touch_calibrate.py  calibrate and try the touch (run this)
 ├── play_song.py        test the speakers and mics (run this, without sudo)

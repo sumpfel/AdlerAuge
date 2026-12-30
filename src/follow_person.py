@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Keep turning the figure to the nearest person. Ctrl+C stops it.
+"""Keep turning the figure to a person. Ctrl+C stops it.
+
+Whoever the front radar sees is followed, even if somebody else is nearer. With nobody in
+front it turns to the nearest person.
 
 The radars turn with the figure and see false movement while it turns. So it looks, turns,
 waits a moment, and looks again. Needs the radar website (radar_web.py) running.
@@ -27,19 +30,26 @@ LOOK_S = 0.6               # collect targets this long before turning
 SAME_PERSON_DEG = 25
 
 
-def nearest_person(states: list[dict], min_distance: float) -> tuple[float, float] | None:
-    """(angle, distance) of the nearest person, None if most of the states do not agree on one."""
-    seen = []
+def find_person(states: list[dict], min_distance: float) -> tuple[float, float] | None:
+    """(angle, distance) of the person to turn to, None if there is none for sure."""
+    front, everywhere = [], []
     for state in states:
-        near = [t for t in state["targets"] if t["distance"] >= min_distance]
-        if near:
-            seen.append(min(near, key=lambda t: t["distance"]))
-    if not states or len(seen) <= len(states) / 2:
+        targets = [t for t in state["targets"] if t["distance"] >= min_distance]
+        everywhere.append(min(targets, key=lambda t: t["distance"], default=None))
+        # The followed person is about straight ahead: stay with them if others come in.
+        ahead = [t for t in targets if t["sensor"] == "front"]
+        front.append(min(ahead, key=lambda t: abs(t["angle"]), default=None))
+    return agree(front) or agree(everywhere)
+
+
+def agree(found: list[dict | None]) -> tuple[float, float] | None:
+    """(angle, distance) if most of the targets are the same person, else None."""
+    seen = sorted((t for t in found if t), key=lambda t: t["distance"])
+    if not seen:
         return None
-    seen.sort(key=lambda t: t["distance"])
     middle = seen[len(seen) // 2]  # not fooled by a target that shows up only briefly
     offsets = [o for t in seen if abs(o := wrap(t["angle"] - middle["angle"])) <= SAME_PERSON_DEG]
-    if len(offsets) <= len(states) / 2:
+    if len(offsets) <= len(found) / 2:
         return None
     return wrap(middle["angle"] + statistics.mean(offsets)), middle["distance"]
 
@@ -77,13 +87,13 @@ def follow(stepper: Stepper, args: argparse.Namespace) -> None:
         if states[-1]["error"]:
             say(f"waiting for the radars: {states[-1]['error']}")
             continue
-        person = nearest_person(states, args.min_distance)
+        person = find_person(states, args.min_distance)
         if person is None:
             say("nobody there for sure")
             continue
         angle, distance = person
         if abs(angle) <= args.tolerance:
-            say("looking at the nearest person")
+            say("looking at the person")
             continue
         turn = -angle  # the stepper counts to the left, the radars to the right
         say(f"person at {distance:.1f} m: turning {abs(turn):.0f}° {'left' if turn > 0 else 'right'}")
